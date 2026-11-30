@@ -795,6 +795,8 @@ fun TelaPrincipal(
     var ultimaAtualizacaoJogos by remember { mutableStateOf<String?>(null) }
     var rodadaSelecionada by remember { mutableStateOf<Int?>(null) }
     var menuRodadasAberto by remember { mutableStateOf(false) }
+    var verificandoAtualizacao by remember { mutableStateOf(false) }
+    var mensagemAtualizacao by remember { mutableStateOf("") }
 
     val jogos = remember {
         mutableStateListOf<org.json.JSONObject>()
@@ -864,6 +866,30 @@ fun TelaPrincipal(
 
     BackHandler(enabled = abaSelecionada != "Início") {
         abaSelecionada = "Início"
+    }
+
+    fun verificarAtualizacaoApp() {
+        val host = activity ?: return
+        if (verificandoAtualizacao) return
+        verificandoAtualizacao = true
+        mensagemAtualizacao = "Consultando a versão oficial no GitHub..."
+        AtualizadorApp.verificar(host) { release, mensagem ->
+            verificandoAtualizacao = false
+            mensagemAtualizacao = mensagem
+            if (release != null) {
+                val detalhes = release.notes.ifBlank { "Uma nova versão está pronta para instalação." }
+                android.app.AlertDialog.Builder(host)
+                    .setTitle("Atualização disponível")
+                    .setMessage("${release.versionName}\n\n$detalhes\n\nDeseja baixar e instalar agora?")
+                    .setPositiveButton("BAIXAR E INSTALAR") { _, _ ->
+                        AtualizadorApp.baixarEInstalar(host, release) { resultado ->
+                            mensagemAtualizacao = resultado
+                        }
+                    }
+                    .setNegativeButton("DEPOIS", null)
+                    .show()
+            }
+        }
     }
 
     fun formatarDataBrasil(dataUtc: String): String {
@@ -1026,7 +1052,25 @@ fun TelaPrincipal(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(15.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { verificarAtualizacaoApp() },
+                        enabled = !verificandoAtualizacao,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (verificandoAtualizacao) "VERIFICANDO ATUALIZAÇÃO..." else "PROCURAR ATUALIZAÇÃO")
+                    }
+                    if (mensagemAtualizacao.isNotBlank()) {
+                        Text(
+                            mensagemAtualizacao,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
