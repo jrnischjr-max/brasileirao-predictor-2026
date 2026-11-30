@@ -784,6 +784,7 @@ fun TelaPrincipal(
     onSair: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val dbRanking = remember { FirebaseFirestore.getInstance() }
     var rankingTop10 by remember { mutableStateOf<List<ItemRanking>>(emptyList()) }
     var rankingCarregando by remember { mutableStateOf(false) }
