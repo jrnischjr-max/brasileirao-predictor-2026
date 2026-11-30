@@ -60,7 +60,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: brasileirao-build-${{ github.run_number }}
-          name: Brasileirão Predictor Build #${{ github.run_number }}
+          name: "Brasileirão Predictor Build #${{ github.run_number }}"
           body: "Atualização oficial do Brasileirão Predictor 2026."
           files: Brasileirao-Predictor.apk
           make_latest: true
