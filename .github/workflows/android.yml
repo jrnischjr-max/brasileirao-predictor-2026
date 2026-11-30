@@ -1,5 +1,8 @@
 name: Construir Brasileirão Predictor
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ "main" ]
@@ -43,8 +46,22 @@ jobs:
           test -n "$KEY_PASSWORD" || (echo "Secret KEY_PASSWORD não configurado" && exit 1)
           gradle :app:assembleDebug
 
+      - name: Preparar APK para atualização automática
+        run: cp app/build/outputs/apk/debug/app-debug.apk Brasileirao-Predictor.apk
+
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: Brasileirao-Predictor-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Brasileirao-Predictor.apk
+          retention-days: 30
+
+      - name: Publicar versão para atualização pelo aplicativo
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: brasileirao-build-${{ github.run_number }}
+          name: Brasileirão Predictor Build #${{ github.run_number }}
+          body: "Atualização oficial do Brasileirão Predictor 2026."
+          files: Brasileirao-Predictor.apk
+          make_latest: true
+          fail_on_unmatched_files: true
