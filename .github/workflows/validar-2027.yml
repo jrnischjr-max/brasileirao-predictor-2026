@@ -1,3 +1,4 @@
+# Workflow dedicado à edição 2027. Não publica releases nem altera a edição 2026.
 name: Validar Profeta 2027
 
 on:
