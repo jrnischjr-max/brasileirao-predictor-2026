@@ -176,6 +176,37 @@ object MotorPalpites {
         }
     }
 
+    // Classificação reconstruída somente com jogos anteriores à partida-alvo.
+    // Não usa a tabela atual, que poderia conter resultados posteriores.
+    private fun estatisticasHistoricas(
+        partidas: List<Partida>
+    ): List<JSONObject> {
+        val estatisticas = linkedMapOf<String, IntArray>()
+
+        partidas.forEach { partida ->
+            val casa = estatisticas.getOrPut(partida.casa) { intArrayOf(0, 0) }
+            val fora = estatisticas.getOrPut(partida.fora) { intArrayOf(0, 0) }
+            casa[0]++
+            fora[0]++
+
+            when {
+                partida.golsCasa > partida.golsFora -> casa[1] += 3
+                partida.golsCasa < partida.golsFora -> fora[1] += 3
+                else -> {
+                    casa[1]++
+                    fora[1]++
+                }
+            }
+        }
+
+        return estatisticas.map { (nome, dados) ->
+            JSONObject()
+                .put("nome", nome)
+                .put("jogos", dados[0])
+                .put("pontos", dados[1])
+        }
+    }
+
     private fun formaRecente(
         nome: String,
         partidas: List<Partida>,
@@ -453,6 +484,9 @@ object MotorPalpites {
 
         if (partidas.isEmpty()) return null
 
+        // Força e forma dos adversários calculadas no corte temporal da partida.
+        val clubesHistoricos = estatisticasHistoricas(partidas)
+
         val jogosCasa = partidasDoTime(nomeCasa, partidas)
             .filter { it.casa.equals(nomeCasa, true) }
 
@@ -543,10 +577,10 @@ object MotorPalpites {
             (defesaCasa / mediaLigaFora).coerceIn(0.35, 2.5)
 
         val (formaFatorCasa, formaCasa) =
-            formaRecente(nomeCasa, partidas, clubes)
+            formaRecente(nomeCasa, partidas, clubesHistoricos)
 
         val (formaFatorFora, formaFora) =
-            formaRecente(nomeFora, partidas, clubes)
+            formaRecente(nomeFora, partidas, clubesHistoricos)
 
         val fatorConfronto = fatorConfrontoDireto(
             nomeCasa,
@@ -570,27 +604,40 @@ object MotorPalpites {
             1.0
         ).coerceIn(0.15, 3.8)
 
-        var vitoriaCasa = 0.0
-        var empate = 0.0
-        var vitoriaFora = 0.0
+        // O resultado principal vem do Elo. O placar é escolhido pelo Poisson,
+        // mas condicionado ao mesmo resultado para nunca exibir 1x1 quando
+        // o próprio motor aponta vitória de casa ou de fora.
+        val resultadoAlvo = when {
+            probabilidadesElo.casa >= probabilidadesElo.empate &&
+                probabilidadesElo.casa >= probabilidadesElo.fora -> "CASA"
+            probabilidadesElo.empate >= probabilidadesElo.fora -> "EMPATE"
+            else -> "FORA"
+        }
+
+        var melhorChance = -1.0
+        var placarPrevistoCasa = 0
+        var placarPrevistoFora = 0
 
         for (gCasa in 0..8) {
             for (gFora in 0..8) {
-                val chance =
-                    poisson(esperadoCasa, gCasa) *
+                val chance = poisson(esperadoCasa, gCasa) *
                     poisson(esperadoFora, gFora)
 
-                when {
-                    gCasa > gFora -> vitoriaCasa += chance
-                    gCasa == gFora -> empate += chance
-                    else -> vitoriaFora += chance
+                val resultadoPlacar = when {
+                    gCasa > gFora -> "CASA"
+                    gCasa == gFora -> "EMPATE"
+                    else -> "FORA"
+                }
+
+                if (resultadoPlacar == resultadoAlvo && chance > melhorChance) {
+                    melhorChance = chance
+                    placarPrevistoCasa = gCasa
+                    placarPrevistoFora = gFora
                 }
             }
         }
 
-        val total = vitoriaCasa + empate + vitoriaFora
-
-        if (total <= 0.0) return null
+        if (melhorChance < 0.0) return null
 
         // Mantém as probabilidades completas para decidir o 1X2.
         // O arredondamento acontece apenas nos valores exibidos/salvos como inteiros.
@@ -608,8 +655,8 @@ object MotorPalpites {
             probCasa = pCasa,
             probEmpate = pEmpate,
             probFora = pFora,
-            placarCasa = esperadoCasa.roundToInt(),
-            placarFora = esperadoFora.roundToInt(),
+            placarCasa = placarPrevistoCasa,
+            placarFora = placarPrevistoFora,
             formaCasa = formaCasa,
             formaFora = formaFora,
             probCasaExata = probCasaExata,

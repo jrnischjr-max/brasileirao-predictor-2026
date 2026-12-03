@@ -57,6 +57,16 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 
+private data class ItemRanking(
+    val position: Int,
+    val nickname: String,
+    val points: Int,
+    val correct: Int,
+    val exactScores: Int,
+    val movement: Int = 0,
+    val movementStatus: String = "NEW"
+)
+
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -362,7 +372,25 @@ fun PredictorApp() {
                     uid = auth.currentUser?.uid.orEmpty(),
                     emailGoogleVinculado = auth.currentUser?.providerData?.any { it.providerId == "google.com" } == true,
                     mensagemGoogle = mensagemGoogle,
-                    onVincularGoogle = vincularGoogle
+                    onVincularGoogle = vincularGoogle,
+                    onSair = {
+                        val opcoesSaida = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                            .requestIdToken("225614080330-nntuemb7tcurafgglidhoe0h3mlvrmr8.apps.googleusercontent.com")
+                            .requestEmail()
+                            .build()
+                        GoogleSignIn.getClient(context, opcoesSaida).signOut()
+                            .addOnCompleteListener {
+                                auth.signOut()
+                                usuarioLogado = false
+                                biometriaLiberada = false
+                                autenticacaoIniciada = false
+                                cadastro = false
+                                mensagem = ""
+                                mensagemGoogle = ""
+                                nomeUsuario = ""
+                                time = ""
+                            }
+                    }
                 )
             }
         } else if (usuarioLogado) {
@@ -752,18 +780,57 @@ fun TelaPrincipal(
     uid: String,
     emailGoogleVinculado: Boolean,
     mensagemGoogle: String,
-    onVincularGoogle: () -> Unit
+    onVincularGoogle: () -> Unit,
+    onSair: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
+    val dbRanking = remember { FirebaseFirestore.getInstance() }
+    var rankingTop10 by remember { mutableStateOf<List<ItemRanking>>(emptyList()) }
+    var rankingCarregando by remember { mutableStateOf(false) }
+    var rankingErro by remember { mutableStateOf("") }
+    var rankingRodadaReferencia by remember { mutableStateOf(0) }
     var abaSelecionada by remember { mutableStateOf("Início") }
     var carregandoJogos by remember { mutableStateOf(false) }
     var erroJogos by remember { mutableStateOf("") }
     var ultimaAtualizacaoJogos by remember { mutableStateOf<String?>(null) }
     var rodadaSelecionada by remember { mutableStateOf<Int?>(null) }
     var menuRodadasAberto by remember { mutableStateOf(false) }
+    var verificandoAtualizacao by remember { mutableStateOf(false) }
+    var mensagemAtualizacao by remember { mutableStateOf("") }
 
     val jogos = remember {
         mutableStateListOf<org.json.JSONObject>()
+    }
+
+    LaunchedEffect(uid, abaSelecionada) {
+        if (uid.isNotBlank() && abaSelecionada == "Início") {
+            rankingCarregando = true
+            rankingErro = ""
+            dbRanking.collection("rankings").document("2026").get()
+                .addOnSuccessListener { documento ->
+                    rankingRodadaReferencia =
+                        (documento.get("movementReferenceRound") as? Number)?.toInt() ?: 0
+                    val registros = documento.get("top10") as? List<*>
+                    rankingTop10 = registros.orEmpty().mapNotNull { bruto ->
+                        val item = bruto as? Map<*, *> ?: return@mapNotNull null
+                        ItemRanking(
+                            position = (item["position"] as? Number)?.toInt() ?: 0,
+                            nickname = item["nickname"]?.toString() ?: "Torcedor",
+                            points = (item["points"] as? Number)?.toInt() ?: 0,
+                            correct = (item["correct"] as? Number)?.toInt() ?: 0,
+                            exactScores = (item["exactScores"] as? Number)?.toInt() ?: 0,
+                            movement = (item["movement"] as? Number)?.toInt() ?: 0,
+                            movementStatus = item["movementStatus"]?.toString() ?: "NEW"
+                        )
+                    }
+                    rankingCarregando = false
+                }
+                .addOnFailureListener { erro ->
+                    rankingErro = erro.localizedMessage ?: "Não foi possível carregar o ranking."
+                    rankingCarregando = false
+                }
+        }
     }
 
     val corFundo = when (time) {
@@ -802,6 +869,30 @@ fun TelaPrincipal(
         abaSelecionada = "Início"
     }
 
+    fun verificarAtualizacaoApp() {
+        val host = activity ?: return
+        if (verificandoAtualizacao) return
+        verificandoAtualizacao = true
+        mensagemAtualizacao = "Consultando a versão oficial no GitHub..."
+        AtualizadorApp.verificar(host) { release, mensagem ->
+            verificandoAtualizacao = false
+            mensagemAtualizacao = mensagem
+            if (release != null) {
+                val detalhes = release.notes.ifBlank { "Uma nova versão está pronta para instalação." }
+                android.app.AlertDialog.Builder(host)
+                    .setTitle("Atualização disponível")
+                    .setMessage("${release.versionName}\n\n$detalhes\n\nDeseja baixar e instalar agora?")
+                    .setPositiveButton("BAIXAR E INSTALAR") { _, _ ->
+                        AtualizadorApp.baixarEInstalar(host, release) { resultado ->
+                            mensagemAtualizacao = resultado
+                        }
+                    }
+                    .setNegativeButton("DEPOIS", null)
+                    .show()
+            }
+        }
+    }
+
     fun formatarDataBrasil(dataUtc: String): String {
         return try {
             if (dataUtc.length < 19) {
@@ -835,7 +926,7 @@ fun TelaPrincipal(
         carregandoJogos = true
         erroJogos = ""
 
-        DadosBrasileirao.buscarJogos { dados, erro ->
+        DadosBrasileirao.buscarJogos(context) { dados, erro ->
             carregandoJogos = false
 
             if (dados != null) {
@@ -922,19 +1013,34 @@ fun TelaPrincipal(
         ) {
             SelectionContainer {
                 Column {
-            Text(
-                "BRASILEIRÃO",
-                color = Color.White,
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Black
-            )
-
-            Text(
-                "PREDICTOR 2026 • BY NISCH",
-                color = corDestaque,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        "BRASILEIRÃO",
+                        color = Color.White,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "PREDICTOR 2026 • BY NISCH",
+                        color = corDestaque,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                TextButton(onClick = onSair) {
+                    Text(
+                        "SAIR / TROCAR",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(22.dp))
 
@@ -947,7 +1053,25 @@ fun TelaPrincipal(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(15.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { verificarAtualizacaoApp() },
+                        enabled = !verificandoAtualizacao,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (verificandoAtualizacao) "VERIFICANDO ATUALIZAÇÃO..." else "PROCURAR ATUALIZAÇÃO")
+                    }
+                    if (mensagemAtualizacao.isNotBlank()) {
+                        Text(
+                            mensagemAtualizacao,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1035,6 +1159,124 @@ fun TelaPrincipal(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(20.dp)
                             )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = corCartao)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                "🏆 RANKING DOS TORCEDORES 2026",
+                                color = corDestaque,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                if (rankingRodadaReferencia > 0)
+                                    "Top 10 • Atualização diária às 06h • Rodada $rankingRodadaReferencia"
+                                else
+                                    "Top 10 • Atualização diária às 06h • Aguardando rodada completa",
+                                color = Color.LightGray,
+                                fontSize = 11.sp
+                            )
+                            if (rankingRodadaReferencia > 0) {
+                                Text(
+                                    "↑ Subiu • ↓ Caiu • → Manteve • NOVO = estreia",
+                                    color = Color.LightGray,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            when {
+                                rankingCarregando && rankingTop10.isEmpty() -> {
+                                    Text("Carregando ranking...", color = Color.White, fontSize = 13.sp)
+                                }
+                                rankingErro.isNotBlank() && rankingTop10.isEmpty() -> {
+                                    Text(
+                                        "Ranking temporariamente indisponível.",
+                                        color = Color.LightGray,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                rankingTop10.isEmpty() -> {
+                                    Text(
+                                        "A classificação será exibida após a primeira apuração.",
+                                        color = Color.LightGray,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                else -> {
+                                    rankingTop10.forEach { participante ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "${participante.position}. ${participante.nickname}",
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            when (participante.movementStatus) {
+                                                "UP" -> Text(
+                                                    "↑ ${participante.movement}",
+                                                    color = Color(0xFF4ADE80),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                "DOWN" -> Text(
+                                                    "↓ ${kotlin.math.abs(participante.movement)}",
+                                                    color = Color(0xFFFF5252),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                "SAME" -> Text(
+                                                    "→",
+                                                    color = Color.LightGray,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                "PENDING" -> Text(
+                                                    "—",
+                                                    color = Color.LightGray,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                else -> Text(
+                                                    "NOVO",
+                                                    color = Color(0xFF64B5F6),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                "${participante.points} pts",
+                                                color = corDestaque,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text(
+                                            "${participante.correct} acertos • ${participante.exactScores} placares exatos",
+                                            color = Color.LightGray,
+                                            fontSize = 10.sp
+                                        )
+                                        if (participante.position != rankingTop10.size) {
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1379,9 +1621,10 @@ private fun IntroSplash(onFinished: () -> Unit) {
         onFinished()
     }
 
-    // IDs dos clubes no provedor Football-Data. As imagens são carregadas
-    // diretamente dos escudos oficiais publicados pelo provedor.
-    val clubes = listOf(
+    // Participantes oficiais da Série A 2026.
+    // IDs conhecidos do Football-Data são usados quando disponíveis.
+    // Os quatro clubes promovidos exibem iniciais até termos IDs de escudos confirmados.
+    val clubes: List<Pair<String, Int?>> = listOf(
         "Flamengo" to 1783,
         "Palmeiras" to 1765,
         "Corinthians" to 1779,
@@ -1395,11 +1638,11 @@ private fun IntroSplash(onFinished: () -> Unit) {
         "Atlético-MG" to 1766,
         "Cruzeiro" to 1767,
         "Bahia" to 1764,
-        "Fortaleza" to 3984,
-        "Sport" to 3987,
+        "Athletico-PR" to null,
+        "Chapecoense" to null,
+        "Coritiba" to null,
+        "Remo" to null,
         "Vitória" to 1772,
-        "Ceará" to 3986,
-        "Juventude" to 4242,
         "Red Bull Bragantino" to 3985,
         "Mirassol" to 595
     )
@@ -1446,12 +1689,14 @@ private fun IntroSplash(onFinished: () -> Unit) {
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Black
                     )
-                    AsyncImage(
-                        model = "https://crests.football-data.org/${clube.second}.png",
-                        contentDescription = "Escudo do ${clube.first}",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
+                    clube.second?.let { idEscudo ->
+                        AsyncImage(
+                            model = "https://crests.football-data.org/${idEscudo}.png",
+                            contentDescription = "Escudo do ${clube.first}",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
                 }
             }
 
