@@ -65,7 +65,7 @@ fun TelaTabela(
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
-            "🏆 CLASSIFICAÇÃO BRASILEIRÃO 2026",
+            "🏆 CLASSIFICAÇÃO BRASILEIRÃO 2027",
             color = corDestaque,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold

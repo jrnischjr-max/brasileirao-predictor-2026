@@ -63,7 +63,7 @@ object AtualizadorApp {
                 )
                 activity.runOnUiThread {
                     if (remoteVersionCode > installedVersion) callback(info, "Nova versão disponível.")
-                    else callback(null, "Seu Brasileirão Predictor já está atualizado.")
+                    else callback(null, "Seu Brasileirão, o Profeta já está atualizado.")
                 }
             } catch (error: Exception) {
                 activity.runOnUiThread { callback(null, "Não foi possível verificar atualizações: ${error.message ?: "erro de conexão"}") }
@@ -76,7 +76,7 @@ object AtualizadorApp {
     fun baixarEInstalar(activity: Activity, info: ReleaseInfo, callback: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             activity.runOnUiThread {
-                callback("Autorize a instalação de aplicativos para o Brasileirão Predictor e toque novamente em verificar atualização.")
+                callback("Autorize a instalação de aplicativos para o Brasileirão, o Profeta e toque novamente em verificar atualização.")
                 activity.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
                 )

@@ -303,7 +303,7 @@ fun PredictorApp() {
 
                     val construtor =
                         BiometricPrompt.PromptInfo.Builder()
-                            .setTitle("Brasileirão Predictor")
+                            .setTitle("Brasileirão, o Profeta")
                             .setSubtitle("Confirme sua identidade para continuar")
                             .setDescription(
                                 "Use sua digital ou a credencial de bloqueio do celular."
@@ -403,7 +403,7 @@ fun PredictorApp() {
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    "BRASILEIRÃO PREDICTOR",
+                    "BRASILEIRÃO, O PROFETA",
                     color = Color.White,
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Bold
@@ -480,7 +480,7 @@ fun PredictorApp() {
                 )
 
                 Text(
-                    "PREDICTOR 2026",
+                    "PROFETA 2027",
                     color = Color.White,
                     fontSize = 23.sp,
                     fontWeight = FontWeight.Bold
@@ -1026,7 +1026,7 @@ fun TelaPrincipal(
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        "PREDICTOR 2026 • BY NISCH",
+                        "PROFETA 2027 • BY NISCH",
                         color = corDestaque,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -1170,7 +1170,7 @@ fun TelaPrincipal(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                "🏆 RANKING DOS TORCEDORES 2026",
+                                "🏆 RANKING DOS TORCEDORES 2027",
                                 color = corDestaque,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
@@ -1283,7 +1283,7 @@ fun TelaPrincipal(
 
                 "Jogos" -> {
                     Text(
-                        "⚽ JOGOS DO BRASILEIRÃO 2026",
+                        "⚽ JOGOS DO BRASILEIRÃO 2027",
                         color = corDestaque,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
@@ -1703,7 +1703,7 @@ private fun IntroSplash(onFinished: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(
                     painter = painterResource(id = R.drawable.brasileirao_predictor_icon),
-                    contentDescription = "Brasileirão Predictor",
+                    contentDescription = "Brasileirão, o Profeta",
                     modifier = Modifier.size(142.dp)
                 )
                 Text("🏆", fontSize = 54.sp)

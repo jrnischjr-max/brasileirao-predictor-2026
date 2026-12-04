@@ -10,7 +10,7 @@
         android:allowBackup="true"
         android:icon="@drawable/brasileirao_predictor_icon"
         android:roundIcon="@drawable/brasileirao_predictor_icon"
-        android:label="Brasileirão Predictor 2026"
+        android:label="Brasileirão, o Profeta 2027"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
 
