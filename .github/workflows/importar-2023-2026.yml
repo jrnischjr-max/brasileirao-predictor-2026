@@ -1,0 +1,84 @@
+# Workflow: importar as bases 2023-2026 reconciliadas no Firestore.
+# Disparo manual (workflow_dispatch) ou automático ao enviar estes arquivos
+# (push na develop/2027 com filtro de caminhos), uma única execução por vez.
+#
+# Pré-requisitos:
+#   1. Script generalizado em scripts/gravar_firestore.py
+#      (cópia de importacao-2023-2026/gravar_firestore.py; aceita --season).
+#   2. Arquivos de dados em scripts/dados/:
+#      - api-football-2023.json (380 jogos; principal API-Football, validado
+#        contra openfootball)
+#      - api-football-2024.json (380 jogos; idem)
+#      - openfootball-2025.json (380 jogos; principal openfootball, validado
+#        contra a tabela oficial — sem cobertura da API-Football free em 2025)
+#      - openfootball-2026.json (380 jogos; idem — o Worker está com o token
+#        da football-data.org inválido e não pôde fornecer 2025/2026)
+#   3. O segredo FIREBASE_SERVICE_ACCOUNT_JSON já existe no repo e é o
+#      mesmo usado pelo ranking diário e pela importação de 2022. A chave
+#      NUNCA sai do GitHub: o script a lê da variável de ambiente, sem
+#      gravá-la em arquivo nem em log.
+#
+# O script é idempotente (set com merge): reexecutar não duplica nada e
+# só atualiza os documentos. Ao final de cada temporada ele lê de volta e
+# confere contagem (380), rodadas (38 x 10) e uma amostra campo a campo.
+name: Importar bases 2023-2026 no Firestore
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop/2027
+    paths:
+      - .github/workflows/importar-2023-2026.yml
+      - scripts/gravar_firestore.py
+      - scripts/dados/api-football-2023.json
+      - scripts/dados/api-football-2024.json
+      - scripts/dados/openfootball-2025.json
+      - scripts/dados/openfootball-2026.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: importar-2023-2026-firestore
+  cancel-in-progress: false
+
+jobs:
+  importar-2023-2026:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+        with:
+          ref: develop/2027
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install firebase-admin
+
+      - name: Importar 2023 (380 jogos)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: python scripts/gravar_firestore.py --season 2023 --arquivo scripts/dados/api-football-2023.json
+
+      - name: Importar 2024 (380 jogos)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: python scripts/gravar_firestore.py --season 2024 --arquivo scripts/dados/api-football-2024.json
+
+      - name: Importar 2025 (380 jogos)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: python scripts/gravar_firestore.py --season 2025 --arquivo scripts/dados/openfootball-2025.json
+
+      - name: Importar 2026 (380 jogos)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: python scripts/gravar_firestore.py --season 2026 --arquivo scripts/dados/openfootball-2026.json
