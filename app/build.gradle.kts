@@ -24,8 +24,8 @@ android {
         minSdk = 24
         targetSdk = 35
         val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
-        versionCode = 10000 + buildNumber
-        versionName = "2.0.$buildNumber"
+        versionCode = 20000 + buildNumber
+        versionName = "1.0.$buildNumber"
     }
 
     if (hasReleaseSigning) {
