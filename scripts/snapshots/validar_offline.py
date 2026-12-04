@@ -17,7 +17,10 @@ mesma base local 2022-2026 (1.900 jogos). Testa ainda:
      rodada a partir do último snapshot; ao disputar o jogo, consolida e
      regenera);
   7. congelamento no kickoff (ao fim, as 1.890 previsões estão LOCKED);
-  8. custo e tamanho (aplicações ao estado, KB por snapshot/doc).
+  8. custo e tamanho (aplicações ao estado, KB por snapshot/doc);
+  9. temporada vazia: a CLI encerra com sucesso (exit 0) e sem escrever
+     nada quando a temporada ainda não tem jogos (era o erro que derrubou
+     o dry-run do merge do PR #4, run 47427895459).
 
 Não toca no Firestore nem na rede. O relógio (`now`) é simulado por rodada:
 para consolidar a rodada R, now = 1 min antes do primeiro apito da rodada
@@ -35,6 +38,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -556,6 +560,41 @@ def main() -> int:
           f"máx {stats_snap['maxKB']} KB; team-states total {stats_team['totalKB']} KB; "
           f"versão de previsão média {stats_pred['meanKB']} KB; "
           f"total de docs: {size_stats['totalDocs']}")
+
+    # -- 9. Temporada vazia (ainda não começou) ------------------------------
+    # A CLI deve encerrar com sucesso (exit 0) e sem escrever nada quando a
+    # temporada não tem jogos — era o erro "nenhum jogo da temporada 2027
+    # encontrado" que derrubou o dry-run do merge do PR #4 (run 47427895459).
+    # Dois casos: arquivo JSON vazio e arquivo com jogos de outra temporada
+    # (o filtro por temporada deixa a lista vazia do mesmo jeito).
+    empty_dir = out_dir / "temporada-vazia"
+    empty_json = empty_dir / "vazia-2027.json"
+    empty_json.parent.mkdir(parents=True, exist_ok=True)
+    empty_json.write_text(json.dumps({"jogos": []}, ensure_ascii=False),
+                          encoding="utf-8")
+    casos_vazios = [
+        ("arquivo vazio", ["--season", "2027", "--fonte", "json",
+                           "--arquivo", str(empty_json),
+                           "--out-dir", str(empty_dir / "out-vazia")]),
+        ("jogos de outra temporada", ["--season", "2027", "--fonte", "json",
+                                      "--arquivo", str(FILES[2026]),
+                                      "--out-dir", str(empty_dir / "out-outra")]),
+    ]
+    vazios_ok = True
+    detalhes_vazio = []
+    for nome, extra in casos_vazios:
+        proc = subprocess.run(
+            [sys.executable, str(HERE / "consolidar_snapshots.py")] + extra,
+            capture_output=True, text=True)
+        out_caso = empty_dir / ("out-vazia" if nome == "arquivo vazio"
+                                else "out-outra")
+        escritos = list(out_caso.rglob("*.json")) if out_caso.exists() else []
+        ok_caso = (proc.returncode == 0 and "ainda sem jogos" in proc.stdout
+                   and '"empty-season"' in proc.stdout and not escritos)
+        vazios_ok = vazios_ok and ok_caso
+        detalhes_vazio.append(f"{nome}: exit {proc.returncode}, "
+                              f"escritos {len(escritos)}")
+    check("temporada_vazia", vazios_ok, "; ".join(detalhes_vazio))
 
     # -- Saída ----------------------------------------------------------------
     results["failures"] = failures

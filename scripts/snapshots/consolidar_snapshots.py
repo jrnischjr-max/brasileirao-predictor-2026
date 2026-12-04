@@ -73,7 +73,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from motor_incremental import IncrementalState, Match, MOTOR_VERSION  # noqa: E402
 
 COMPETITION_ID = "brasileirao-serie-a"
-PIPELINE_VERSION = "consolidar_snapshots.py v1"
+PIPELINE_VERSION = "consolidar_snapshots.py v1.1"
 JOGOS_POR_RODADA = 10
 RODADAS_POR_TEMPORADA = 38
 BATCH_LIMIT = 450  # abaixo do limite de 500 do Firestore por batch
@@ -437,6 +437,18 @@ def consolidate_season(matches: list[Match], season: int, edition_id: str,
     `now` é o instante de referência para o congelamento (padrão: agora).
     Em validação offline, `now` é simulado por rodada.
     """
+    if not matches:
+        # Temporada ainda sem nenhum jogo (não começou): nada a consolidar.
+        # Não é erro — encerra com sucesso e sem escrever nada. O guarda da
+        # rodada (len(games) != 10) continua sendo erro: com jogos na base,
+        # uma rodada incompleta é base incompleta, não temporada vazia.
+        return {"season": season, "editionId": edition_id,
+                "status": "empty-season", "rounds": {},
+                "predictionsGenerated": 0, "predictionsSkippedNoHistory": 0,
+                "roundsSkippedIdentical": 0, "roundsOpen": [],
+                "locksApplied": 0, "docsWritten": 0,
+                "finalStateHash": IncrementalState().state_hash(),
+                "finalApplied": 0, "lastConsolidatedRound": 0}
     now = now or datetime.now(timezone.utc)
     matches_by_round: dict[int, list[Match]] = {}
     for m in matches:
@@ -672,7 +684,19 @@ def main() -> None:
         matches = load_matches_firestore(db, season)
     matches = [m for m in matches if m.season == season]
     if not matches:
-        falhar(f"nenhum jogo da temporada {season} encontrado")
+        # Temporada ainda sem jogos (não começou): nada a consolidar. Não é
+        # erro de leitura nem de credencial — o job encerra com sucesso
+        # (exit 0) e sem escrever nada. Antes era falhar() aqui e o dry-run
+        # do merge do PR #4 caiu com exit 1 (run 47427895459).
+        print(f"Temporada {season} ainda sem jogos — nada a consolidar.")
+        print(json.dumps({
+            "season": season, "editionId": edition_id, "status": "empty-season",
+            "rounds": {}, "predictionsGenerated": 0,
+            "predictionsSkippedNoHistory": 0, "roundsSkippedIdentical": 0,
+            "roundsOpen": [], "locksApplied": 0, "docsWritten": 0,
+            "live": args.live,
+        }, ensure_ascii=False, indent=2))
+        return
 
     start_state = None
     if args.state_file:
