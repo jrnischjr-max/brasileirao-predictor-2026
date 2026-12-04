@@ -96,7 +96,7 @@
       "Palmeiras": 38,
       "Red Bull Bragantino": 38,
       "Santos": 38,
-      "Sport Club do Recife": 38,
+      "Sport Recife": 38,
       "São Paulo": 38,
       "Vasco da Gama": 38,
       "Vitória": 38
@@ -322,7 +322,7 @@
       },
       {
         "posicao": 20,
-        "nome": "Sport Club do Recife",
+        "nome": "Sport Recife",
         "pontos": 17,
         "vitorias": 2,
         "empates": 11,
@@ -401,7 +401,7 @@
         "fonte": "Wikipédia/CBF — maior goleada fora, 17/08/2025"
       },
       {
-        "mandante": "Sport Club do Recife",
+        "mandante": "Sport Recife",
         "visitante": "Flamengo",
         "placarEsperado": [
           1,
@@ -664,7 +664,7 @@
     },
     {
       "posicao": 20,
-      "nome": "Sport Club do Recife",
+      "nome": "Sport Recife",
       "jogos": 38,
       "vitorias": 2,
       "empates": 11,
@@ -934,7 +934,7 @@
         "nome": "São Paulo"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 0,
@@ -1533,7 +1533,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Palmeiras"
@@ -1771,7 +1771,7 @@
         "nome": "Vasco da Gama"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 3,
@@ -2423,7 +2423,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Red Bull Bragantino"
@@ -2567,7 +2567,7 @@
         "nome": "Corinthians"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -3219,7 +3219,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Fortaleza"
@@ -3686,7 +3686,7 @@
         "nome": "Fluminense"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -4341,7 +4341,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Cruzeiro"
@@ -4435,7 +4435,7 @@
         "nome": "Ceará"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -5175,7 +5175,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Internacional"
@@ -5692,7 +5692,7 @@
         "nome": "Mirassol"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 1,
@@ -6441,7 +6441,7 @@
         "nome": "Juventude"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -7140,7 +7140,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Botafogo"
@@ -7469,7 +7469,7 @@
         "nome": "Vitória"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -7748,7 +7748,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Santos"
@@ -8171,7 +8171,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Bahia"
@@ -8829,7 +8829,7 @@
         "nome": "Grêmio"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 0,
@@ -9155,7 +9155,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "São Paulo"
@@ -9954,7 +9954,7 @@
         "nome": "Palmeiras"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 3,
@@ -10371,7 +10371,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Vasco da Gama"
@@ -10750,7 +10750,7 @@
         "nome": "Red Bull Bragantino"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 1,
@@ -11405,7 +11405,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Corinthians"
@@ -11596,7 +11596,7 @@
         "nome": "Fortaleza"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 1,
@@ -12295,7 +12295,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Fluminense"
@@ -12765,7 +12765,7 @@
         "nome": "Cruzeiro"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 1,
@@ -13000,7 +13000,7 @@
         "nome": "Atlético Mineiro"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 3,
@@ -13373,7 +13373,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Ceará"
@@ -13799,7 +13799,7 @@
         "nome": "Internacional"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -14219,7 +14219,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Mirassol"
@@ -14642,7 +14642,7 @@
         "nome": "Flamengo"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 3,
@@ -15244,7 +15244,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Juventude"
@@ -15573,7 +15573,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Atlético Mineiro"
@@ -16037,7 +16037,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Flamengo"
@@ -16181,7 +16181,7 @@
         "nome": "Botafogo"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 3,
@@ -16830,7 +16830,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Vitória"
@@ -17256,7 +17256,7 @@
         "nome": "Santos"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 3,
@@ -17726,7 +17726,7 @@
         "nome": "Bahia"
       },
       "visitante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "placar": {
         "mandante": 2,
@@ -18381,7 +18381,7 @@
       "estadio": null,
       "cidade": null,
       "mandante": {
-        "nome": "Sport Club do Recife"
+        "nome": "Sport Recife"
       },
       "visitante": {
         "nome": "Grêmio"
