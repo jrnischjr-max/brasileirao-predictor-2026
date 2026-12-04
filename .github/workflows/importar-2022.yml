@@ -1,0 +1,60 @@
+# Workflow: importar a base 2022 reconciliada no Firestore.
+# Disparo manual (workflow_dispatch) ou automático ao enviar estes arquivos
+# (push na develop/2027 com filtro de caminhos), uma única execução por vez.
+#
+# Pré-requisitos:
+#   1. Script em scripts/gravar_firestore_2022.py
+#      (cópia de importacao-2022/gravar_firestore_2022.py).
+#   2. Arquivo de dados em scripts/dados/api-football-2022.json
+#      (cópia de importacao-2022/api-football-2022.json, 380 jogos).
+#   3. O segredo FIREBASE_SERVICE_ACCOUNT_JSON já existe no repo e é o
+#      mesmo usado pelo ranking diário. A chave NUNCA sai do GitHub:
+#      o script a lê da variável de ambiente, sem gravá-la em arquivo
+#      nem em log.
+#
+# O script é idempotente (set com merge): reexecutar não duplica nada e
+# só atualiza os 380 documentos. Ao final ele lê de volta e confere
+# contagem (380), rodadas (38 x 10) e uma amostra campo a campo.
+name: Importar base 2022 no Firestore
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop/2027
+    paths:
+      - .github/workflows/importar-2022.yml
+      - scripts/gravar_firestore_2022.py
+      - scripts/dados/api-football-2022.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: importar-2022-firestore
+  cancel-in-progress: false
+
+jobs:
+  importar-2022:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+        with:
+          ref: develop/2027
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install firebase-admin
+
+      - name: Importar 2022 (380 jogos)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: python scripts/gravar_firestore_2022.py --arquivo scripts/dados/api-football-2022.json
