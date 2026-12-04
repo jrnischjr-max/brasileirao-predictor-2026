@@ -1,0 +1,87 @@
+{
+  "checks": {
+    "referencia_variante_a": {
+      "ok": true,
+      "detail": "1890 previsões de referência (esperado 1.890; 10 sem palpite na R1/2022)"
+    },
+    "pipeline_drive": {
+      "ok": true,
+      "detail": "20.8s; 8843 docs; previsões geradas: 1890"
+    },
+    "pipeline_gerou_1890": {
+      "ok": true,
+      "detail": "1890 versões vigentes, 1890 officials"
+    },
+    "equivalencia_previsoes": {
+      "ok": true,
+      "detail": "maior diff = 0.0 em None; faltando: 0"
+    },
+    "metricas_iguais_backtest": {
+      "ok": true,
+      "detail": "pipeline 1X2 915/1890 (48.4%), placar 247/1890 (13.1%) — backtest 915/1890 e 247/1890"
+    },
+    "round_trip_checkpoints": {
+      "ok": true,
+      "detail": "15 checkpoints R10/R19/R38 conferidos; falhas: []"
+    },
+    "idempotencia_2024": {
+      "ok": true,
+      "detail": "rodadas puladas idênticas: 38/38; previsões regeneradas: 0; versões 2024 inalteradas: True; hash R38: True"
+    },
+    "correcao_replay_do_zero": {
+      "ok": true,
+      "detail": "jogo corrigido: Atlético Goianiense 1x2 Criciúma → 2x1 (R10, 2024-06-19); snapshots R1–R9 iguais: True; R10–R38 diferentes: True; previsões até R10 iguais: True; ao menos uma previsão da R11 mudou: True"
+    },
+    "correcao_reprocess_from": {
+      "ok": true,
+      "detail": "snapshots R10–R38 == replay do zero: True; R1–R9 intactos: True; R11 congelada preservada: True; previsões R12+ == replay: True"
+    },
+    "jogo_adiado": {
+      "ok": true,
+      "detail": "jogo adiado: Flamengo x Cuiabá (2024-07-06); rodada aberta detectada; previsões da R16 geradas da R14 e depois regeneradas da R15: True → True"
+    },
+    "congelamento_final": {
+      "ok": true,
+      "detail": "1890/1890 previsões LOCKED_AT_KICKOFF, frozenVersion == currentVersion: True (varredura final recongelou 0; esperado 0)"
+    },
+    "custo_e_tamanho": {
+      "ok": true,
+      "detail": "aplicações ao estado: 1900 (vs 4,985,400 varreduras da variante B — 2,624× mais leve); snapshots: 194 docs (38 na 2022, sem preseason; 39 nas demais, rodada 0 inclusa), média 148.12 KB, máx 249.31 KB; team-states total 3400.7 KB; versão de previsão média 1.11 KB; total de docs: 8843"
+    }
+  },
+  "driveSeconds": 20.8,
+  "maxDiff": 0.0,
+  "metrics": {
+    "correct1x2": 915,
+    "correctScore": 247,
+    "n": 1890
+  },
+  "checkpointsChecked": 15,
+  "cost": {
+    "applied": 1900,
+    "historyScansVariantB": 4985400,
+    "ratio": 2623.9,
+    "snapshot": {
+      "n": 194,
+      "totalKB": 28734.9,
+      "meanKB": 148.12,
+      "maxKB": 249.31
+    },
+    "teamState": {
+      "n": 4864,
+      "totalKB": 3400.7,
+      "meanKB": 0.7,
+      "maxKB": 0.73
+    },
+    "predictionVersion": {
+      "n": 1890,
+      "totalKB": 2105.8,
+      "meanKB": 1.11,
+      "maxKB": 1.21
+    },
+    "totalDocs": 8843,
+    "driveSeconds": 20.8
+  },
+  "failures": [],
+  "passed": true
+}
