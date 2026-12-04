@@ -241,19 +241,19 @@ fun TelaPalpites(
             val base2026 = todosJogosMotor.toList()
             val classificacao = clubes.toList()
 
+            // Caminho rápido: previsões prontas do Firestore (snapshots
+            // incrementais). Jogos sem previsão pronta caem no cálculo
+            // local (fallback) — o motor não mudou.
+            val prontas = PrevisoesProntas.buscarParaRodada(jogosDaRodada, base2026)
+
             val resultado = withContext(Dispatchers.Default) {
-                jogosDaRodada.mapNotNull { jogo ->
-                    val mandante = nomeExibicaoClube(
-                        jogo.optJSONObject("mandante")?.optString("nome", "") ?: ""
-                    )
-                    val visitante = nomeExibicaoClube(
-                        jogo.optJSONObject("visitante")?.optString("nome", "") ?: ""
-                    )
-                    val id = jogo.optString("id").ifBlank {
-                        "${jogo.optString("rodada")}_${jogo.optString("data")}_${mandante}_${visitante}"
-                    }
-                    MotorPalpites.analisar(jogo, base2026, classificacao)?.let { id to it }
-                }.toMap()
+                val locais = jogosDaRodada
+                    .filter { jogo -> prontas[PrevisoesProntas.idDoJogo(jogo)] == null }
+                    .mapNotNull { jogo ->
+                        MotorPalpites.analisar(jogo, base2026, classificacao)
+                            ?.let { PrevisoesProntas.idDoJogo(jogo) to it }
+                    }.toMap()
+                prontas + locais
             }
 
             analisesPorJogo = resultado
@@ -451,9 +451,7 @@ fun TelaPalpites(
                 val visitante = nomeExibicaoClube(jogo.optJSONObject("visitante")
                     ?.optString("nome", "") ?: "")
 
-                val idJogo = jogo.optString("id").ifBlank {
-                    "${jogo.optString("rodada")}_${jogo.optString("data")}_${mandante}_${visitante}"
-                }
+                val idJogo = PrevisoesProntas.idDoJogo(jogo)
 
                 // Busca o resultado previamente calculado em segundo plano.
                 val analise = analisesPorJogo[idJogo]
