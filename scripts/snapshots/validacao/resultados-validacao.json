@@ -6,7 +6,7 @@
     },
     "pipeline_drive": {
       "ok": true,
-      "detail": "20.8s; 8843 docs; previsões geradas: 1890"
+      "detail": "23.2s; 8843 docs; previsões geradas: 1890"
     },
     "pipeline_gerou_1890": {
       "ok": true,
@@ -47,9 +47,13 @@
     "custo_e_tamanho": {
       "ok": true,
       "detail": "aplicações ao estado: 1900 (vs 4,985,400 varreduras da variante B — 2,624× mais leve); snapshots: 194 docs (38 na 2022, sem preseason; 39 nas demais, rodada 0 inclusa), média 148.12 KB, máx 249.31 KB; team-states total 3400.7 KB; versão de previsão média 1.11 KB; total de docs: 8843"
+    },
+    "temporada_vazia": {
+      "ok": true,
+      "detail": "arquivo vazio: exit 0, escritos 0; jogos de outra temporada: exit 0, escritos 0"
     }
   },
-  "driveSeconds": 20.8,
+  "driveSeconds": 23.2,
   "maxDiff": 0.0,
   "metrics": {
     "correct1x2": 915,
@@ -63,7 +67,7 @@
     "ratio": 2623.9,
     "snapshot": {
       "n": 194,
-      "totalKB": 28734.9,
+      "totalKB": 28735.3,
       "meanKB": 148.12,
       "maxKB": 249.31
     },
@@ -80,7 +84,7 @@
       "maxKB": 1.21
     },
     "totalDocs": 8843,
-    "driveSeconds": 20.8
+    "driveSeconds": 23.2
   },
   "failures": [],
   "passed": true

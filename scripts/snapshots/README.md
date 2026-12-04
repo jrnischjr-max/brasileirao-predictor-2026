@@ -91,9 +91,12 @@ python3 consolidar_snapshots.py --season 2027 --write-preseason \
 python3 consolidar_snapshots.py --season 2027 --fonte firestore \
   --reprocess-from 10 --live
 
-# Validação offline completa (12 verificações, ~35 s):
+# Validação offline completa (13 verificações, ~35 s):
 python3 validar_offline.py
 ```
+
+Temporada ainda sem jogos (ex.: 2027 antes da R1): o job encerra com
+sucesso (exit 0) e sem escrever nada — não é erro (v1.1).
 
 Sem `--now`, o instante de referência é "agora" — em dados históricos,
 todas as previsões seriam puladas pelo guarda de kickoff (não se gera

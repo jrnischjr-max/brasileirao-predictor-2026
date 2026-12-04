@@ -2,8 +2,9 @@
 
 Data: 2026-12-04. Projeto: Brasileirão o Profeta 2027. Branch de trabalho:
 `develop/2027` (nunca `main`); branch da entrega: `snapshots-incrementais`
-(PR rascunho, sem merge). Nada foi escrito no Firestore e nada foi
-publicado — tudo abaixo é código + validação offline + deploy preparado.
+(PR #4, mergeado em 2026-12-04, commit `aee14c3`; workflow criado pela
+interface web, commit `f0ccba0`). Nada foi escrito no Firestore — tudo
+abaixo é código + validação offline + deploy preparado.
 
 ## 1. Decisão de arquitetura
 
@@ -104,7 +105,7 @@ comportamento que o backtest validou.
 
 ## 4. Validação offline
 
-`validar_offline.py` — 12 verificações, **12/12 passando**, sobre a base
+`validar_offline.py` — 13 verificações, **13/13 passando**, sobre a base
 local 2022–2026 (1.900 jogos, a mesma já no Firestore). Roda em ~35 s,
 sem tocar no Firestore nem na rede. Resultado completo em
 `validacao/resultados-validacao.json`.
@@ -121,6 +122,7 @@ sem tocar no Firestore nem na rede. Resultado completo em
 | Correção de resultado — `--reprocess-from 10` no meio da temporada | Snapshots R10–R38 **iguais ao replay do zero**; R1–R9 intactos; R11 congelada preservada; previsões R12+ iguais ao replay |
 | Jogo adiado (Flamengo × Cuiabá, R15/2024) | Rodada aberta detectada; previsões da R16 geradas da R14 e depois regeneradas da R15 |
 | Congelamento final | 1.890/1.890 `LOCKED_AT_KICKOFF`, `frozenVersion == currentVersion` |
+| Temporada vazia (ainda não começou) | CLI com JSON vazio e com jogos de outra temporada: **exit 0**, mensagem "Temporada 2027 ainda sem jogos — nada a consolidar", **0 escritas** (ver §9) |
 | Custo e tamanho | ver §5 |
 
 Detalhe da validação: o relógio (`now`) é simulado por rodada — para
@@ -185,8 +187,11 @@ importados.
    `workflow-consolidar-snapshots.yml`.
 4. **Teste em dry-run** — após o merge do PR, disparar o workflow
    manualmente (`mode=consolidate`, `dry_run=true`, season 2027): ele
-   deve terminar sem escrever nada e sem erro (vai parar na rodada 1,
-   aberta, porque ainda não há jogos de 2027 — comportamento esperado).
+   deve terminar sem escrever nada e sem erro. **Ocorrido no merge do
+   PR #4:** a execução disparada pelo push falhou (run 47427895459,
+   19 s) com `ERRO: nenhum jogo da temporada 2027 encontrado` (exit 1)
+   — o script tratava temporada sem jogos como erro. Corrigido na v1.1
+   (ver §9): temporada vazia encerra com sucesso e 0 escritas.
 5. **Bootstrap da temporada** — uma única vez, antes da R1 de 2027,
    dispatch com `mode=preseason` e `dry_run=false`: grava o snapshot da
    rodada 0 a partir de `scripts/snapshots/estado-final-2026.json`
@@ -239,9 +244,46 @@ execução por vez).
 - `snapshots/consolidar_snapshots.py` — o job (CLI: `--season`,
   `--fonte json|firestore`, `--end-round`, `--reprocess-from`,
   `--state-file`, `--write-preseason`, `--live`, `--now`).
-- `snapshots/validar_offline.py` — validação (12/12 passando).
+- `snapshots/validar_offline.py` — validação (13/13 passando).
 - `snapshots/validacao/resultados-validacao.json` — números da validação.
 - `snapshots/estado-final-2026.json` — estado validado p/ o bootstrap.
 - `snapshots/workflow-consolidar-snapshots.yml` — workflow pronto p/ colar.
 - `snapshots/README.md` — como rodar, reprocessar e corrigir.
 - `snapshots/snapshots-incrementais.md` — este relatório.
+
+## 9. Ajuste pós-merge: temporada vazia não é erro (v1.1, 2026-12-04)
+
+O merge do PR #4 (commit `aee14c3`) disparou o workflow em dry-run e a
+execução #1 falhou em 19 s (run 47427895459): `ERRO: nenhum jogo da
+temporada 2027 encontrado`, exit 1. A temporada 2027 ainda não tem jogos
+— não é falha de leitura nem de credencial, é só uma temporada que ainda
+não começou. O comportamento certo é encerrar com sucesso e sem escrever
+nada.
+
+**Mudança (`consolidar_snapshots.py`, `PIPELINE_VERSION` v1.1):**
+
+- `main()`: quando a lista de jogos da temporada fica vazia (qualquer
+  fonte — Firestore ou JSON), imprime `Temporada {season} ainda sem
+  jogos — nada a consolidar.` + relatório JSON com
+  `"status": "empty-season"`, `docsWritten: 0`, e retorna (exit 0).
+- `consolidate_season()`: guarda no início — chamada direta com lista
+  vazia devolve o mesmo relatório `empty-season`, sem tocar no store.
+- **O que continua sendo erro (exit 1):** falha de leitura da fonte,
+  credencial inválida, `--fonte json` sem `--arquivo`, temporada
+  inválida — e rodada com número de jogos diferente de 10 quando a base
+  tem jogos (base incompleta, não temporada vazia).
+
+**Validação:** `validar_offline.py` ganhou a verificação 9
+(`temporada_vazia`): CLI em subprocesso com JSON vazio e com o JSON de
+2026 pedindo `--season 2027` — exit 0, mensagem clara, **0 arquivos
+escritos** nos dois casos. As 12 verificações anteriores continuam
+passando sem mudança (equivalência 0,0 em 1.890/1.890; 48,4% 1X2;
+13,1% placar). **13/13 passando.** Teste explícito da CLI em dry-run
+(`--season 2027 --fonte json` com JSON vazio) confirmado à parte:
+exit 0, mensagem clara, 0 escritas. O caminho `--fonte firestore` não
+foi executável offline (exige credencial), mas o guarda fica depois do
+carregamento — é o mesmo ramo para as duas fontes.
+
+**Entrega:** branch `ajuste-temporada-vazia` (a partir da `develop/2027`)
++ PR rascunho para `develop/2027`, sem merge. Depois do merge, o
+dry-run do workflow deve passar com a mensagem de temporada vazia.
