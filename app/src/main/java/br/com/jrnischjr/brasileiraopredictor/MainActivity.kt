@@ -795,6 +795,9 @@ fun TelaPrincipal(
     var ultimaAtualizacaoJogos by remember { mutableStateOf<String?>(null) }
     var rodadaSelecionada by remember { mutableStateOf<Int?>(null) }
     var menuRodadasAberto by remember { mutableStateOf(false) }
+    // true quando o Worker responde 404 para a temporada ativa: a
+    // temporada existe no contrato, mas ainda não tem jogos publicados.
+    var temporadaSemJogos by remember { mutableStateOf(false) }
     var verificandoAtualizacao by remember { mutableStateOf(false) }
     var mensagemAtualizacao by remember { mutableStateOf("") }
 
@@ -806,7 +809,14 @@ fun TelaPrincipal(
         if (uid.isNotBlank() && abaSelecionada == "Início") {
             rankingCarregando = true
             rankingErro = ""
-            dbRanking.collection("rankings").document("2026").get()
+            // Ranking da edição ativa: documento `leaderboard/{editionId}`
+            // dentro de `seasons/{season}/`. O caminho `seasons/2027/
+            // leaderboard` (3 segmentos) é uma coleção, não um documento —
+            // o documento é `leaderboard/{editionId}`, mesmo padrão de
+            // `processing/{editionId}`. `rankings/2026` continua intacto
+            // para a edição-laboratório e nunca é lido aqui.
+            dbRanking.collection("seasons").document(EditionConfig.SEASON.toString())
+                .collection("leaderboard").document(EditionConfig.EDITION_ID).get()
                 .addOnSuccessListener { documento ->
                     rankingRodadaReferencia =
                         (documento.get("movementReferenceRound") as? Number)?.toInt() ?: 0
@@ -924,9 +934,17 @@ fun TelaPrincipal(
     fun carregarJogos() {
         carregandoJogos = true
         erroJogos = ""
+        temporadaSemJogos = false
 
-        DadosBrasileirao.buscarJogos(context) { dados, erro ->
+        DadosBrasileirao.buscarJogos(context, EditionConfig.SEASON) { dados, erro, semJogos ->
             carregandoJogos = false
+
+            if (semJogos) {
+                // Temporada ativa sem jogos publicados: estado vazio
+                // legítimo, não erro — e nunca mostra dados de 2026.
+                temporadaSemJogos = true
+                return@buscarJogos
+            }
 
             if (dados != null) {
                 ultimaAtualizacaoJogos = java.text.SimpleDateFormat(
@@ -1169,7 +1187,7 @@ fun TelaPrincipal(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                "🏆 RANKING DOS TORCEDORES 2027",
+                                "🏆 RANKING DOS TORCEDORES ${EditionConfig.SEASON}",
                                 color = corDestaque,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
@@ -1282,7 +1300,7 @@ fun TelaPrincipal(
 
                 "Jogos" -> {
                     Text(
-                        "⚽ JOGOS DO BRASILEIRÃO 2027",
+                        "⚽ JOGOS DO BRASILEIRÃO ${EditionConfig.SEASON}",
                         color = corDestaque,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
@@ -1331,6 +1349,29 @@ Spacer(modifier = Modifier.height(15.dp))
                             erroJogos,
                             color = Color.White,
                             fontSize = 14.sp
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Button(onClick = { carregarJogos() }) {
+                            Text("TENTAR NOVAMENTE")
+                        }
+                    }
+
+                    if (temporadaSemJogos) {
+                        Text(
+                            "🏆 A temporada ${EditionConfig.SEASON} ainda não tem jogos publicados.",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            "Assim que a CBF divulgar a tabela, o calendário aparece aqui.",
+                            color = Color.LightGray,
+                            fontSize = 13.sp
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))

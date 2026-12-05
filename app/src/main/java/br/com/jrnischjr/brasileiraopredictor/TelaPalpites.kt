@@ -44,6 +44,11 @@ fun TelaPalpites(
     var calculandoAnalises by remember { mutableStateOf(false) }
     var historicoVersao by remember { mutableStateOf(0) }
 
+    // true quando o Worker responde 404 para a temporada ativa: a
+    // temporada existe no contrato, mas ainda não tem jogos publicados.
+    // Estado vazio legítimo — nunca erro, nunca dados de outra temporada.
+    var temporadaSemJogos by remember { mutableStateOf(false) }
+
     fun carregarHistorico() {
         if (uid.isBlank()) {
             historicoCarregando = false
@@ -85,10 +90,14 @@ fun TelaPalpites(
     fun carregarDados() {
         carregando = true
         erro = ""
+        temporadaSemJogos = false
         jogosProntos = false
         tabelaPronta = false
 
-        DadosBrasileirao.buscarJogos(context) { dados, mensagem ->
+        DadosBrasileirao.buscarJogos(context, EditionConfig.SEASON) { dados, mensagem, semJogos ->
+            if (semJogos) {
+                temporadaSemJogos = true
+            }
             if (dados != null) {
                 jogos.clear()
                 val lista = dados.optJSONArray("jogos")
@@ -100,13 +109,19 @@ fun TelaPalpites(
                 }
 
                 jogosProntos = true
+            } else if (semJogos) {
+                // Temporada sem jogos: a carga terminou, só não há dados.
+                jogosProntos = true
             } else {
                 erro = mensagem ?: "Erro ao buscar jogos."
                 carregando = false
             }
         }
 
-        DadosBrasileirao.buscarClassificacao(context) { dados, mensagem ->
+        DadosBrasileirao.buscarClassificacao(context, EditionConfig.SEASON) { dados, mensagem, semJogos ->
+            if (semJogos) {
+                temporadaSemJogos = true
+            }
             if (dados != null) {
                 clubes.clear()
                 val lista = dados.optJSONArray("classificacao")
@@ -118,6 +133,8 @@ fun TelaPalpites(
                 }
 
                 tabelaPronta = true
+            } else if (semJogos) {
+                tabelaPronta = true
             } else {
                 erro = mensagem ?: "Erro ao buscar classificação."
                 carregando = false
@@ -126,15 +143,12 @@ fun TelaPalpites(
 
     }
 
-    // O motor recebe exclusivamente partidas do Brasileirão 2026.
-    // Apenas resultados já finalizados antes da data do jogo entram no cálculo.
+    // O motor recebe exclusivamente partidas da temporada ativa, com
+    // temporada explícita. Partida sem `temporada` não entra na base:
+    // a temporada nunca é inferida do ano da data (contrato §1.4).
     val todosJogosMotor = remember(jogos.size) {
         jogos.filter { jogo ->
-            val temporada = jogo.optInt(
-                "temporada",
-                jogo.optString("data").take(4).toIntOrNull() ?: 0
-            )
-            temporada == 2026
+            jogo.optInt("temporada", 0) == EditionConfig.SEASON
         }.sortedBy { it.optString("data") }
     }
 
@@ -157,11 +171,11 @@ fun TelaPalpites(
         }
     }
 
-    LaunchedEffect(jogosProntos, tabelaPronta) {
+    LaunchedEffect(jogosProntos, tabelaPronta, temporadaSemJogos) {
         if (jogosProntos && tabelaPronta) {
             carregando = false
 
-            if (jogos.isEmpty() || clubes.isEmpty()) {
+            if (!temporadaSemJogos && (jogos.isEmpty() || clubes.isEmpty())) {
                 erro = "Não há dados suficientes para gerar os palpites."
             }
         }
@@ -238,19 +252,19 @@ fun TelaPalpites(
             calculandoAnalises = true
             analisesPorJogo = emptyMap()
             val jogosDaRodada = proximosJogos.toList()
-            val base2026 = todosJogosMotor.toList()
+            val baseEdicao = todosJogosMotor.toList()
             val classificacao = clubes.toList()
 
             // Caminho rápido: previsões prontas do Firestore (snapshots
             // incrementais). Jogos sem previsão pronta caem no cálculo
             // local (fallback) — o motor não mudou.
-            val prontas = PrevisoesProntas.buscarParaRodada(jogosDaRodada, base2026)
+            val prontas = PrevisoesProntas.buscarParaRodada(jogosDaRodada, baseEdicao)
 
             val resultado = withContext(Dispatchers.Default) {
                 val locais = jogosDaRodada
                     .filter { jogo -> prontas[PrevisoesProntas.idDoJogo(jogo)] == null }
                     .mapNotNull { jogo ->
-                        MotorPalpites.analisar(jogo, base2026, classificacao)
+                        MotorPalpites.analisar(jogo, baseEdicao, classificacao)
                             ?.let { PrevisoesProntas.idDoJogo(jogo) to it }
                     }.toMap()
                 prontas + locais
@@ -373,7 +387,33 @@ fun TelaPalpites(
             }
         }
 
-        if (!carregando && erro.isEmpty() && jogosProntos && tabelaPronta) {
+        if (!carregando && erro.isEmpty() && jogosProntos && tabelaPronta && temporadaSemJogos) {
+            Text(
+                "🏆 TEMPORADA ${EditionConfig.SEASON} AINDA SEM JOGOS",
+                color = corDestaque,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                "A tabela de ${EditionConfig.SEASON} ainda não foi publicada. Assim que a CBF divulgar os jogos, os palpites da rodada aparecem aqui.",
+                color = Color.White,
+                fontSize = 13.sp
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = { carregarDados() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("ATUALIZAR PALPITES")
+            }
+        }
+
+        if (!carregando && erro.isEmpty() && jogosProntos && tabelaPronta && !temporadaSemJogos) {
 
             Text(
                 "ESCOLHA A RODADA",
