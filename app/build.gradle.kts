@@ -28,6 +28,34 @@ android {
         versionName = "1.0.$buildNumber"
     }
 
+    // Keystore fixo de debug, versionado no repo como Base64
+    // (keystore/debug.p12.b64 — a API do GitHub não aceita enviar o binário):
+    // o Gradle decodifica para app/build/debug.keystore.p12 e todas as builds
+    // de validação (assembleDebug) usam a mesma assinatura, então o SHA-1
+    // registrado no Firebase vale para todas elas e o login com Google
+    // funciona no APK mostruário. Só assina builds debug — nunca usar para
+    // release. Senhas convencionais ("android"), como no debug keystore
+    // padrão do Android.
+    val debugKeystoreFile = rootProject.file("app/build/debug.keystore.p12")
+    val debugKeystoreB64 = rootProject.file("keystore/debug.p12.b64")
+    if (!debugKeystoreFile.exists() && debugKeystoreB64.exists()) {
+        debugKeystoreFile.parentFile.mkdirs()
+        debugKeystoreFile.writeBytes(
+            java.util.Base64.getMimeDecoder().decode(debugKeystoreB64.readText())
+        )
+    }
+    if (debugKeystoreFile.exists()) {
+        signingConfigs {
+            create("debugFixo") {
+                storeFile = debugKeystoreFile
+                storeType = "PKCS12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     if (hasReleaseSigning) {
         signingConfigs {
             create("release") {
@@ -43,6 +71,8 @@ android {
         getByName("debug") {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (debugKeystoreFile.exists()) {
+                signingConfig = signingConfigs.getByName("debugFixo")
             }
         }
     }
