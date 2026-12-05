@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "0 9 * * *" # 06h00 no horário de Brasília (UTC-3)
   workflow_dispatch:
+    inputs:
+      season:
+        description: "Temporada do ranking (contrato único de temporada)"
+        required: false
+        default: "2027"
+        type: string
   push:
     branches: ["main"]
     paths:
@@ -14,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ranking-brasileirao-2026
+  group: ranking-brasileirao
   cancel-in-progress: false
 
 jobs:
@@ -39,4 +45,5 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           BRASILEIRAO_API_URL: https://cold-sbrasileirao-predictor-apiilence-07ef.jrnischjr.workers.dev/
+          SEASON: ${{ inputs.season || '2027' }}
         run: python scripts/atualizar_ranking.py

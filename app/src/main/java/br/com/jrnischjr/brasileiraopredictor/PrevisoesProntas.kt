@@ -35,20 +35,15 @@ import kotlin.math.roundToInt
  *      jogos já carregada, com o mesmo critério do motor — é só uma leitura
  *      de strings em memória, sem nenhum recálculo Elo/Poisson.
  *
- * ATENÇÃO — dois pré-requisitos fora deste arquivo:
+ * O ponteiro oficial é `.../predictions/{doc}/official/current` (6
+ * segmentos — `.../official`, com 5, não é um documento válido no
+ * Firestore; corrigido no pipeline no PR #9). As regras do Firestore
+ * cobrem `seasons/` com leitura autenticada desde 2026-12-05.
  *
- *   a) O pipeline de snapshots (PR #4/#5) documenta o ponteiro em
- *      `.../predictions/{doc}/official`, mas esse caminho tem 5 segmentos
- *      e NÃO é um documento válido no Firestore: o `_ref` do pipeline
- *      quebra com IndexError na primeira escrita live (só não apareceu
- *      porque a validação offline usa arquivos). O caminho válido é
- *      `.../predictions/{doc}/official/current` (6 segmentos), e é ele
- *      que este arquivo lê. O pipeline precisa da correção correspondente
- *      (trocar `f"{base}/official"` por `f"{base}/official/current"`)
- *      antes de qualquer consolidação live.
- *   b) As regras do Firestore ainda não cobrem `seasons/` (leitura
- *      negada para o SDK do app). Enquanto não forem publicadas, toda
- *      leitura aqui falha com permissão negada — e o fallback local assume.
+ * A temporada é sempre explícita: vem do campo `temporada` da partida
+ * (ver [temporadaDoJogo]) e nunca é inferida do ano da data. O caminho
+ * rápido lê `seasons/{season}/predictions` da edição ativa
+ * ([EditionConfig]).
  *
  * Fallback obrigatório: qualquer falha (sem previsão pronta, sem rede,
  * sem permissão, tempo esgotado, jogo sem `temporada` explícita) devolve
@@ -58,13 +53,9 @@ import kotlin.math.roundToInt
  */
 object PrevisoesProntas {
 
-    private const val COMPETITION_ID = "brasileirao-serie-a"
-
     // O caminho rápido nunca pode travar a tela: sem resposta neste prazo,
     // desiste e deixa o cálculo local assumir.
     private const val TIMEOUT_MS = 15_000L
-
-    fun editionIdFor(season: Int): String = "$COMPETITION_ID-$season"
 
     /**
      * Mesma identidade que a tela usa como chave de `analisesPorJogo`:
@@ -180,7 +171,7 @@ object PrevisoesProntas {
         if (indice.isEmpty()) return emptyMap()
 
         // 2. Lê o ponteiro e a versão vigente de cada jogo resolvido.
-        val editionId = editionIdFor(season)
+        val editionId = EditionConfig.editionIdFor(season)
         val resultado = mutableMapOf<String, AnalisePalpite>()
         for (jogo in jogos) {
             val analise = buscarPrevisaoDoJogo(db, season, editionId, jogo, indice, todosJogos)

@@ -165,8 +165,15 @@ object HistoricoPalpitesNuvem {
 
                 val resultadoPrevisto = resultadoMaisProvavel(analise)
 
+                // Identificadores explícitos da edição (contrato §4.3):
+                // a temporada vem da partida, nunca do ano da data.
+                val temporadaJogo = jogo.optInt("temporada", 0)
+
                 val registro = hashMapOf<String, Any>(
                     "idJogo" to idJogo,
+                    "temporada" to temporadaJogo,
+                    "competitionId" to EditionConfig.COMPETITION_ID,
+                    "editionId" to EditionConfig.editionIdFor(temporadaJogo),
                     "rodada" to jogo.optString("rodada"),
                     "data" to jogo.optString("data"),
                     "mandante" to mandante,
@@ -246,8 +253,14 @@ object HistoricoPalpitesNuvem {
                     callback(false, "Palpites bloqueados: a partida já começou ou foi finalizada.")
                     return@addOnSuccessListener
                 }
+                // Identificadores explícitos da edição (contrato §4.3):
+                // a temporada vem da partida, nunca do ano da data.
+                val temporadaJogo = jogo.optInt("temporada", 0)
                 val registro = hashMapOf<String, Any>(
                     "idJogo" to idJogo,
+                    "temporada" to temporadaJogo,
+                    "competitionId" to EditionConfig.COMPETITION_ID,
+                    "editionId" to EditionConfig.editionIdFor(temporadaJogo),
                     "rodada" to jogo.optString("rodada"),
                     "data" to dataJogo,
                     "mandante" to mandante,
@@ -324,9 +337,14 @@ object HistoricoPalpitesNuvem {
                         else -> "EMPATE"
                     }
 
+                    // Identificadores explícitos da edição (contrato §4.3).
+                    val temporadaJogo = jogo.optInt("temporada", 0)
+
                     val registro = hashMapOf<String, Any>(
                         "idJogo" to id,
-                        "temporada" to jogo.optInt("temporada", 0),
+                        "temporada" to temporadaJogo,
+                        "competitionId" to EditionConfig.COMPETITION_ID,
+                        "editionId" to EditionConfig.editionIdFor(temporadaJogo),
                         "rodada" to jogo.optString("rodada"),
                         "data" to jogo.optString("data"),
                         "mandante" to casa,

@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,19 +20,24 @@ fun TelaTabela(
     corDestaque: Color,
     corCartao: Color
 ) {
+    val context = LocalContext.current
     val clubes = remember {
         mutableStateListOf<JSONObject>()
     }
 
     var carregando by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf("") }
+    // true quando o Worker responde 404 para a temporada ativa.
+    var temporadaSemJogos by remember { mutableStateOf(false) }
 
     fun carregarTabela() {
         carregando = true
         erro = ""
+        temporadaSemJogos = false
 
-        DadosBrasileirao.buscarClassificacao { dados, mensagem ->
+        DadosBrasileirao.buscarClassificacao(context, EditionConfig.SEASON) { dados, mensagem, semJogos ->
             carregando = false
+            temporadaSemJogos = semJogos
 
             if (dados != null) {
                 val lista = dados.optJSONArray("classificacao")
@@ -49,6 +55,10 @@ fun TelaTabela(
                 if (clubes.isEmpty()) {
                     erro = "Nenhuma classificação encontrada."
                 }
+            } else if (semJogos) {
+                // Temporada ativa sem classificação publicada: estado
+                // vazio legítimo, não erro — e nunca mostra a tabela de 2026.
+                erro = "A temporada ${EditionConfig.SEASON} ainda não tem classificação publicada. Assim que os jogos começarem, a tabela aparece aqui."
             } else {
                 erro = mensagem ?: "Falha ao carregar a classificação."
             }
@@ -65,7 +75,7 @@ fun TelaTabela(
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
-            "🏆 CLASSIFICAÇÃO BRASILEIRÃO 2027",
+            "🏆 CLASSIFICAÇÃO BRASILEIRÃO ${EditionConfig.SEASON}",
             color = corDestaque,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold

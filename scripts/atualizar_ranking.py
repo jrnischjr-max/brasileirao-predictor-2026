@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
-"""Calcula e publica o Top 10 do Brasileirão 2026 no Firestore."""
+"""Calcula e publica o Top 10 do Brasileirão no Firestore.
+
+Temporada explícita (contrato único de temporada — ver
+docs/CONTRATO_TEMPORADA_2027.md): `--season` ou variável de ambiente
+`SEASON` (padrão: 2027). O ranking é publicado em
+`seasons/{season}/leaderboard/{editionId}`; `rankings/2026` continua
+intacto para a edição-laboratório e nunca é tocado aqui.
+"""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import hashlib
 import sys
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
@@ -20,8 +29,31 @@ API_URL = os.environ.get(
     "BRASILEIRAO_API_URL",
     "https://cold-sbrasileirao-predictor-apiilence-07ef.jrnischjr.workers.dev/",
 )
-SEASON = 2026
+COMPETITION_ID = "brasileirao-serie-a"
 FINISHED = {"FINISHED", "FINALIZADO", "AWARDED"}
+
+
+def edition_id_for(season: int) -> str:
+    return f"{COMPETITION_ID}-{season}"
+
+
+def parse_season() -> int:
+    parser = argparse.ArgumentParser(
+        description="Calcula e publica o Top 10 do Brasileirão no Firestore."
+    )
+    parser.add_argument(
+        "--season",
+        type=int,
+        default=None,
+        help="Temporada a ranquear (padrão: variável SEASON ou 2027).",
+    )
+    args = parser.parse_args()
+    if args.season is not None:
+        return args.season
+    try:
+        return int(os.environ.get("SEASON", "2027"))
+    except ValueError:
+        raise SystemExit("SEASON inválida: use um ano inteiro (ex.: 2027).")
 
 
 def normalize(value: object) -> str:
@@ -36,15 +68,22 @@ def match_key(row: dict) -> tuple[str, str, str]:
     return date, normalize(home), normalize(away)
 
 
-def fetch_matches() -> list[dict]:
+def fetch_matches(season: int) -> list[dict] | None:
+    """Devolve os jogos da temporada, ou None se a temporada ainda não
+    tiver jogos publicados (HTTP 404 no upstream)."""
     url = API_URL + ("&" if "?" in API_URL else "?") + urllib.parse.urlencode(
-        {"endpoint": "fd-matches"}
+        {"endpoint": "fd-matches", "season": season}
     )
     request = urllib.request.Request(
         url, headers={"User-Agent": "BrasileiraoPredictor-Ranking/1.0"}
     )
-    with urllib.request.urlopen(request, timeout=90) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
     rows = payload.get("jogos") if isinstance(payload, dict) else None
     if not isinstance(rows, list):
         raise ValueError("API não retornou a lista 'jogos' esperada.")
@@ -59,7 +98,7 @@ def outcome(home: int, away: int) -> str:
     return "EMPATE"
 
 
-def main() -> None:
+def main(season: int) -> int:
     raw_service_account = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
     if not raw_service_account:
         raise RuntimeError(
@@ -72,7 +111,16 @@ def main() -> None:
 
     # Guarda a classificação publicada anteriormente para medir a evolução
     # real de um dia para o outro, sem depender do fechamento de rodadas.
-    ranking_ref = db.collection("rankings").document(str(SEASON))
+    # O documento é `seasons/{season}/leaderboard/{editionId}`: o caminho
+    # `seasons/2027/leaderboard` (3 segmentos) é uma coleção, não um
+    # documento — mesmo padrão de `processing/{editionId}`.
+    edition_id = edition_id_for(season)
+    ranking_ref = (
+        db.collection("seasons")
+        .document(str(season))
+        .collection("leaderboard")
+        .document(edition_id)
+    )
     previous_document = ranking_ref.get()
     previous_data = previous_document.to_dict() or {}
     previous_top10 = previous_data.get("top10") or []
@@ -88,7 +136,13 @@ def main() -> None:
         == datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     )
 
-    rows = fetch_matches()
+    rows = fetch_matches(season)
+    if rows is None:
+        # Temporada ainda sem jogos publicados: nada a publicar e o
+        # documento anterior (se houver) é preservado. Saída limpa para
+        # o workflow diário não falhar antes da temporada começar.
+        print(f"Temporada {season} ainda sem jogos publicados — nada a publicar.")
+        return 0
     completed_by_id: dict[str, dict] = {}
     completed_by_key: dict[tuple[str, str, str], dict] = {}
     round_totals: dict[int, int] = defaultdict(int)
@@ -96,10 +150,15 @@ def main() -> None:
     for row in rows:
         if not isinstance(row, dict):
             continue
-        season = row.get("temporada")
-        date = str(row.get("data") or "")[:10]
-        if int(season or (date[:4] if date[:4].isdigit() else 0)) != SEASON:
+        # Temporada explícita da partida; sem ela a linha é inválida e
+        # nunca é inferida do ano da data (contrato §1.4).
+        try:
+            row_season = int(row.get("temporada"))
+        except (TypeError, ValueError):
             continue
+        if row_season != season:
+            continue
+        date = str(row.get("data") or "")[:10]
         try:
             round_number = int(row.get("rodada") or row.get("round") or 0)
         except (TypeError, ValueError):
@@ -125,7 +184,10 @@ def main() -> None:
         completed_by_key[match_key(row)] = row
 
     if not completed_by_id and not completed_by_key:
-        raise RuntimeError("Nenhuma partida finalizada de 2026 foi encontrada; ranking anterior preservado.")
+        # Temporada com jogos, mas nenhum finalizado ainda: nada a
+        # apurar; o documento anterior é preservado.
+        print(f"Nenhuma partida finalizada de {season} encontrada; ranking anterior preservado.")
+        return 0
 
     leaderboard = []
     evaluated_matches = set()
@@ -375,7 +437,9 @@ def main() -> None:
     # Documento único de leitura simples para o app. Não inclui UID, e-mail
     # nem histórico individual de palpites.
     ranking_ref.set({
-        "season": SEASON,
+        "competitionId": COMPETITION_ID,
+        "season": season,
+        "editionId": edition_id,
         "updatedAt": firestore.SERVER_TIMESTAMP,
         "matchesProcessed": len(evaluated_matches),
         "participants": len(leaderboard),
@@ -385,17 +449,18 @@ def main() -> None:
     })
 
     print(
-        f"Ranking {SEASON} publicado: {len(top10)} posições, "
+        f"Ranking {season} publicado: {len(top10)} posições, "
         f"{len(leaderboard)} participantes, {len(evaluated_matches)} partidas avaliadas. "
         f"Rodadas completas: {len(round_history)}; "
         f"movimento diário comparado à publicação anterior "
         f"({len(previous_positions)} participantes na referência anterior)."
     )
+    return 0
 
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main(parse_season()))
     except Exception as exc:
         print(f"ERRO AO ATUALIZAR RANKING: {exc}", file=sys.stderr)
         raise
