@@ -91,12 +91,23 @@ python3 consolidar_snapshots.py --season 2027 --write-preseason \
 python3 consolidar_snapshots.py --season 2027 --fonte firestore \
   --reprocess-from 10 --live
 
-# Validação offline completa (13 verificações, ~35 s):
+# Validação offline completa (15 verificações, ~35 s):
 python3 validar_offline.py
 ```
 
 Temporada ainda sem jogos (ex.: 2027 antes da R1): o job encerra com
 sucesso (exit 0) e sem escrever nada — não é erro (v1.1).
+
+Documento de processamento preexistente no formato do importador
+(`seasons/{season}/processing/{editionId}` sem as chaves do pipeline):
+o `consolidate_season` normaliza com `setdefault` e preserva os campos
+do importador — não quebra com `KeyError: 'rounds'` no live (v1.3).
+
+Número de escritas do live numa temporada encerrada (ex.: 2026): 799
+(21 por rodada — 1 round-stats + 20 team-states — × 38, + 1
+processing) e 0 previsões, porque não se gera previsão retroativa para
+jogos cujo apito já passou. A estimativa antiga de ~1.600 contava 20
+docs de previsão por rodada que numa temporada encerrada não existem.
 
 Sem `--now`, o instante de referência é "agora" — em dados históricos,
 todas as previsões seriam puladas pelo guarda de kickoff (não se gera
