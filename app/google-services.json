@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "225614080330-2b35r9ritq75c96egu56mn6imcofd1h1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "br.com.jrnischjr.brasileiraopredictor",
+            "certificate_hash": "7d1f6d073b99e8492fc28e15869c9344d08c732a"
+          }
+        },
+        {
           "client_id": "225614080330-nntuemb7tcurafgglidhoe0h3mlvrmr8.apps.googleusercontent.com",
           "client_type": 3
         }
