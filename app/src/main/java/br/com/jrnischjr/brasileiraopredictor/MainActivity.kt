@@ -189,10 +189,10 @@ fun PredictorApp() {
     val times = listOf(
         "Flamengo", "Palmeiras", "Corinthians",
         "São Paulo", "Santos", "Vasco",
-        "Fluminense", "Botafogo", "Grêmio",
-        "Internacional", "Atlético-MG", "Cruzeiro",
-        "Bahia", "Fortaleza", "Sport",
-        "Vitória", "Ceará", "Juventude",
+        "Fluminense", "Fortaleza", "Grêmio",
+        "Vila Nova", "Atlético-MG", "Cruzeiro",
+        "Bahia", "Athletico-PR", "Juventude",
+        "Coritiba", "Novorizontino", "Vitória",
         "Red Bull Bragantino", "Mirassol"
     )
 
@@ -221,6 +221,10 @@ fun PredictorApp() {
         "Vasco" -> Color(0xFF202020)
         "Cruzeiro" -> Color(0xFF0755A5)
         "Fluminense" -> Color(0xFF7A1025)
+        "Athletico-PR" -> Color(0xFFD00027)
+        "Coritiba" -> Color(0xFF007A33)
+        "Vila Nova" -> Color(0xFFDA291C)
+        "Novorizontino" -> Color(0xFF1A1A1A)
         else -> Color(0xFF063B2B)
     }
 
