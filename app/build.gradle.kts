@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -41,7 +43,7 @@ android {
     if (!debugKeystoreFile.exists() && debugKeystoreB64.exists()) {
         debugKeystoreFile.parentFile.mkdirs()
         debugKeystoreFile.writeBytes(
-            java.util.Base64.getMimeDecoder().decode(debugKeystoreB64.readText())
+            Base64.getMimeDecoder().decode(debugKeystoreB64.readText())
         )
     }
     if (debugKeystoreFile.exists()) {
