@@ -47,7 +47,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -1621,30 +1620,33 @@ private fun IntroSplash(onFinished: () -> Unit) {
         onFinished()
     }
 
-    // Participantes oficiais da Série A 2026.
-    // IDs conhecidos do Football-Data são usados quando disponíveis.
-    // Os quatro clubes promovidos exibem iniciais até termos IDs de escudos confirmados.
-    val clubes: List<Pair<String, Int?>> = listOf(
-        "Flamengo" to 1783,
-        "Palmeiras" to 1765,
-        "Corinthians" to 1779,
-        "São Paulo" to 1778,
-        "Santos" to 1777,
-        "Vasco" to 1776,
-        "Fluminense" to 1769,
-        "Botafogo" to 1770,
-        "Grêmio" to 1768,
-        "Internacional" to 1771,
-        "Atlético-MG" to 1766,
-        "Cruzeiro" to 1767,
-        "Bahia" to 1764,
-        "Athletico-PR" to null,
-        "Chapecoense" to null,
-        "Coritiba" to null,
-        "Remo" to null,
-        "Vitória" to 1772,
-        "Red Bull Bragantino" to 3985,
-        "Mirassol" to 595
+    // Participantes oficiais da Série A 2027.
+    // Escudos embutidos no app (res/drawable/escudo_*.png) — a intro não baixa
+    // nada da internet e não mostra estado de "carregando".
+    // Fontes: crests.football-data.org (18 clubes, IDs verificados via Worker)
+    // e Wikipedia (Vila Nova — sem ID confirmado no football-data.org).
+    // Novorizontino: football-data.org id 4358 (confirmado pelo escudo).
+    val clubes: List<Pair<String, Int>> = listOf(
+        "Flamengo" to R.drawable.escudo_flamengo,
+        "Palmeiras" to R.drawable.escudo_palmeiras,
+        "Corinthians" to R.drawable.escudo_corinthians,
+        "São Paulo" to R.drawable.escudo_sao_paulo,
+        "Santos" to R.drawable.escudo_santos,
+        "Vasco" to R.drawable.escudo_vasco,
+        "Fluminense" to R.drawable.escudo_fluminense,
+        "Fortaleza" to R.drawable.escudo_fortaleza,
+        "Grêmio" to R.drawable.escudo_gremio,
+        "Vila Nova" to R.drawable.escudo_vila_nova,
+        "Atlético-MG" to R.drawable.escudo_atletico_mg,
+        "Cruzeiro" to R.drawable.escudo_cruzeiro,
+        "Bahia" to R.drawable.escudo_bahia,
+        "Athletico-PR" to R.drawable.escudo_athletico_pr,
+        "Juventude" to R.drawable.escudo_juventude,
+        "Coritiba" to R.drawable.escudo_coritiba,
+        "Novorizontino" to R.drawable.escudo_novorizontino,
+        "Vitória" to R.drawable.escudo_vitoria,
+        "Red Bull Bragantino" to R.drawable.escudo_bragantino,
+        "Mirassol" to R.drawable.escudo_mirassol
     )
 
     BoxWithConstraints(
@@ -1678,8 +1680,8 @@ private fun IntroSplash(onFinished: () -> Unit) {
                         .padding(4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Identificação local imediata: não deixa a órbita vazia
-                    // enquanto o escudo oficial termina de baixar.
+                    // Iniciais só como segurança caso o recurso local falte
+                    // (nunca deve acontecer: os 20 escudos estão no app).
                     Text(
                         text = clube.first.split(" ")
                             .take(2)
@@ -1689,14 +1691,13 @@ private fun IntroSplash(onFinished: () -> Unit) {
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Black
                     )
-                    clube.second?.let { idEscudo ->
-                        AsyncImage(
-                            model = "https://crests.football-data.org/${idEscudo}.png",
-                            contentDescription = "Escudo do ${clube.first}",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
+                    // Escudo local (baixado no app — sem requisição de rede na intro).
+                    Image(
+                        painter = painterResource(id = clube.second),
+                        contentDescription = "Escudo do ${clube.first}",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
                 }
             }
 
