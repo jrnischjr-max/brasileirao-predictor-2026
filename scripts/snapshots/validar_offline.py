@@ -31,6 +31,18 @@ mesma base local 2022-2026 (1.900 jogos). Testa ainda:
      com o FirestoreStore, conferindo que todos os caminhos escritos têm
      nº par de segmentos e que os officials estão em `official/current`
      — o mesmo caminho que o app lê (PrevisoesProntas.kt).
+ 11. processing doc do importador no caminho live: o documento
+     `seasons/{season}/processing/{editionId}` já existe no Firestore no
+     formato do importador (gravar_firestore.py: importador/totalJogos/
+     rodadas/fontes/datas — sem "rounds"/"lastConsolidatedRound"), e o
+     `consolidate_season` lia `processing["rounds"]` direto, quebrando
+     com KeyError na primeira execução live de 2026 (run 47516635743).
+     O dry-run não via porque o DryRunStore começa vazio. Regressão com
+     o cliente falso do Admin SDK: pré-popula o doc no formato exato do
+     importador e roda uma mini-consolidação live (2026, R1) e um
+     reprocessamento (reprocess_from=1), conferindo que não há KeyError,
+     que o doc final ganha "rounds"/"lastConsolidatedRound" e que os
+     campos do importador continuam intactos.
 
 Não toca no Firestore nem na rede. O relógio (`now`) é simulado por rodada:
 para consolidar a rodada R, now = 1 min antes do primeiro apito da rodada
@@ -746,6 +758,80 @@ def main() -> int:
           f"Cuiabá x Vitória, adiado para 05/06, ainda não congelado); "
           f"caminho do app existe={caminho_app_ok}; versions conferem="
           f"{versoes_ok}")
+
+    # -- 11. processing doc do importador no caminho live (regressão) -------
+    # O doc seasons/{season}/processing/{editionId} já existe no Firestore
+    # no formato do importador (montar_processing em gravar_firestore.py),
+    # sem as chaves do pipeline. O consolidate_season fazia
+    # `processing = store.get(proc_path) or {default}` — o default só vale
+    # quando o doc NÃO existe — e depois lia processing["rounds"] direto:
+    # KeyError na primeira execução live de 2026 (run 47516635743), antes
+    # de processar qualquer rodada. O dry-run passava porque o DryRunStore
+    # começa vazio. Reproduz o formato exato do importador (os 9 campos de
+    # montar_processing + importadoEm; os valores de fonte/data são os de
+    # 2026, o que importa é o formato) e roda a mini-consolidação live.
+    doc_importador = {
+        "competitionId": "brasileirao-serie-a", "season": 2026,
+        "editionId": "brasileirao-serie-a-2026",
+        "importador": "gravar_firestore.py v1", "totalJogos": 380,
+        "rodadas": 38, "fontePrincipal": "openfootball",
+        "fonteValidacao": "ESPN", "dataImportacao": "2026-12-04",
+        "ultimaImportacao": "2026-12-04T12:00:00+00:00",
+        "importadoEm": "2026-12-04T12:00:00+00:00",
+    }
+    matches_2026 = all_matches[2026]
+    by_rnd_2026 = by_round(matches_2026)
+    edition_2026 = cs.edition_id_for(2026)
+    proc_2026 = cs.processing_path(2026, edition_2026)
+    now1 = now_for_round(by_rnd_2026, 1)
+    esperadas_r2 = sum(1 for m in by_rnd_2026[2] if kickoff(m) > now1)
+
+    def _roda_com_doc_importador(reprocess_from=None):
+        """Mini-consolidação live (2026, R1) com o doc do importador já lá."""
+        db = _FakeFirestore()
+        store = cs.FirestoreStore(db)
+        store.put(proc_2026, dict(doc_importador))
+        rep = cs.consolidate_season(
+            matches_2026, 2026, edition_2026, store,
+            start_round=1, end_round=1, now=now1,
+            reprocess_from=reprocess_from)
+        return db, rep
+
+    def _confere_proc(db, rep, rotulo):
+        """O doc final ganhou as chaves do pipeline sem perder as do importador."""
+        proc_final = db.docs.get(proc_2026)
+        if proc_final is None:
+            return False, f"{rotulo}: processing doc sumiu"
+        rounds = proc_final.get("rounds")
+        ok = (rep["rounds"].get(1, {}).get("status") == "closed"
+              and proc_final.get("lastConsolidatedRound") == 1
+              and isinstance(rounds, dict)
+              and rounds.get("1", {}).get("status") == "closed"
+              and rep["predictionsGenerated"] == esperadas_r2
+              and rep["docsWritten"] == 21 + 2 * esperadas_r2 + 1
+              and proc_final.get("importador") == "gravar_firestore.py v1"
+              and proc_final.get("totalJogos") == 380
+              and proc_final.get("rodadas") == 38
+              and proc_final.get("fontePrincipal") == "openfootball")
+        detalhe = (f"{rotulo}: rounds[1]={rounds.get('1', {}).get('status') if isinstance(rounds, dict) else None}; "
+                   f"lastConsolidatedRound={proc_final.get('lastConsolidatedRound')}; "
+                   f"previsões R2={rep['predictionsGenerated']} (esperadas {esperadas_r2}); "
+                   f"docsWritten={rep['docsWritten']} (21/rodada + 2×previsões + 1 processing); "
+                   f"importador intacto={proc_final.get('importador')}")
+        return ok, detalhe
+
+    try:
+        db_normal, rep_normal = _roda_com_doc_importador()
+        ok_normal, det_normal = _confere_proc(db_normal, rep_normal, "normal")
+    except KeyError as exc:
+        ok_normal, det_normal = False, f"normal: KeyError {exc} (o bug voltou)"
+    try:
+        db_reproc, rep_reproc = _roda_com_doc_importador(reprocess_from=1)
+        ok_reproc, det_reproc = _confere_proc(db_reproc, rep_reproc, "reprocess_from=1")
+    except KeyError as exc:
+        ok_reproc, det_reproc = False, f"reprocess_from=1: KeyError {exc} (o bug voltou)"
+    check("processing_doc_importador", ok_normal and ok_reproc,
+          det_normal + "; " + det_reproc)
 
     # -- Saída ----------------------------------------------------------------
     results["failures"] = failures

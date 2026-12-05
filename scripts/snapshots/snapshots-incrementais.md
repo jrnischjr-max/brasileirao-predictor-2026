@@ -336,3 +336,68 @@ ajustou o caminho das versões para `f.parent.parent / "versions"`).
 merge, a primeira consolidação live deixa de falhar no ponteiro. O
 contrato (`contrato-temporada-2027.md` §4.3) e o README foram atualizados
 para `.../official/current`.
+
+## 11. O processing doc do importador quebra o live: `KeyError: 'rounds'` (v1.3, 2026-12-05)
+
+**O bug:** o `consolidate_season` carregava o documento de processamento
+com `processing = store.get(proc_path) or {default com "rounds": {}}` —
+o default só vale quando o documento **não existe**. Mas no Firestore o
+documento `seasons/{season}/processing/{editionId}` **já existe** no
+formato do importador (`gravar_firestore.py`, `montar_processing`:
+`competitionId/season/editionId/importador/totalJogos/rodadas/
+fontePrincipal/fonteValidacao/dataImportacao/ultimaImportacao/
+importadoEm`), **sem** as chaves do pipeline (`rounds`,
+`lastConsolidatedRound`, `lastStateHash`). O primeiro acesso a
+`processing["rounds"]` (linha 538) quebrava com `KeyError` antes de
+processar qualquer rodada. Foi exatamente o que derrubou a execução
+live de 2026 (run 47516635743, 2026-12-05 08:51 -03, 23 s, exit 1) —
+**nada foi escrito no Firestore por ela**. O dry-run da mesma manhã
+(run 47516236198, Success em 18 s) passava porque o `DryRunStore`
+começa vazio e cai no default; a validação offline passava pelo mesmo
+motivo (nunca exercitou um processing doc preexistente no formato do
+importador). Segundo bug da mesma família do §10: o caminho live só
+aparece quando há dado real no Firestore.
+
+**A correção (`consolidar_snapshots.py`, `PIPELINE_VERSION` v1.3):**
+logo após carregar o documento, normalizar com `setdefault` para as
+chaves do pipeline (`competitionId`, `season`, `editionId`,
+`lastConsolidatedRound` 0, `lastStateHash` None, `rounds` {},
+`motorVersion`, `pipelineVersion`), **preservando os campos do
+importador** que já existirem. Isso corrige também os outros acessos
+diretos ao documento (ramo `reprocess_from`, linha ~481, e
+`lastConsolidatedRound`, linha ~554) sem tocar neles. Quando o documento
+não existe, o comportamento não muda (o default atual continua valendo).
+
+**Número certo de escritas para 2026: 799, não ~1.600.** O dry-run de
+2026 registrou `docsWritten` 799 (21 por rodada: 1 round-stats + 20
+team-states, × 38, + 1 processing) e `predictionsGenerated` **0** — e
+isso está correto por design: `generate_next_round_predictions` pula
+jogos cujo apito já passou ("não gera previsão retroativa") e todos os
+380 jogos de 2026 já aconteceram. A estimativa antiga (~42 escritas por
+rodada, ~1.600 na temporada) contava 20 docs de previsão por rodada que
+numa temporada encerrada não existem. O live de 2026 continua valendo
+como validação do caminho live (round-stats + team-states +
+processing), mas **não cria documentos em `seasons/2026/predictions`**
+— o caminho rápido do app só passa a valer de fato quando houver jogos
+futuros (2027).
+
+**Validação:** `validar_offline.py` ganhou a verificação 11
+(`processing_doc_importador`): cliente falso do Admin SDK com o
+processing doc pré-populado no formato exato do importador (os 9 campos
+de `montar_processing` + `importadoEm`, sem as chaves do pipeline) e
+mini-consolidação live simulada (2026, R1) via `FirestoreStore`, nos
+dois caminhos — normal e `reprocess_from=1`: sem `KeyError`, R1 com
+status `closed`, `lastConsolidatedRound` 1, `rounds["1"]` registrado,
+10 previsões da R2 geradas, `docsWritten` 42 (21 + 2×10 + 1) e os campos
+do importador intactos (`importador`, `totalJogos` 380, `rodadas` 38,
+`fontePrincipal`). Prova de que o check pega o bug: rodando o mesmo
+cenário contra a v1.2 (bloco do fix removido), dá `KeyError: 'rounds'`
+— o erro do live. **15/15 passando** (equivalência 0,0 em 1.890/1.890;
+48,4% 1X2; 13,1% placar — idênticos ao backtest).
+
+**Entrega:** branch a partir da `develop/2027` + PR rascunho para
+`develop/2027`, sem merge. Depois do merge, disparar novamente o live
+de 2026 (season 2026, mode consolidate, end_round 38, dry_run false)
+e conferir `seasons/2026/predictions` — que seguirá vazia por desenho
+(ver acima); a conferência que vale é `round-stats`, `team-states` e o
+`processing` com as 38 rodadas.

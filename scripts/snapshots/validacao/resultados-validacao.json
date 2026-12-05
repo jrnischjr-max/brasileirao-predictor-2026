@@ -6,7 +6,7 @@
     },
     "pipeline_drive": {
       "ok": true,
-      "detail": "20.1s; 8843 docs; previsões geradas: 1890"
+      "detail": "20.9s; 8843 docs; previsões geradas: 1890"
     },
     "pipeline_gerou_1890": {
       "ok": true,
@@ -55,9 +55,13 @@
     "official_current_live": {
       "ok": true,
       "detail": "put/get official/current ok=True; caminho antigo rejeitado=True; caminhos ímpares escritos: 0; officials distintos em official/current: 20 (previsões geradas: 20); locks aplicados: 9 (esperados: 9 — Cuiabá x Vitória, adiado para 05/06, ainda não congelado); caminho do app existe=True; versions conferem=True"
+    },
+    "processing_doc_importador": {
+      "ok": true,
+      "detail": "normal: rounds[1]=closed; lastConsolidatedRound=1; previsões R2=10 (esperadas 10); docsWritten=42 (21/rodada + 2×previsões + 1 processing); importador intacto=gravar_firestore.py v1; reprocess_from=1: rounds[1]=closed; lastConsolidatedRound=1; previsões R2=10 (esperadas 10); docsWritten=42 (21/rodada + 2×previsões + 1 processing); importador intacto=gravar_firestore.py v1"
     }
   },
-  "driveSeconds": 20.1,
+  "driveSeconds": 20.9,
   "maxDiff": 0.0,
   "metrics": {
     "correct1x2": 915,
@@ -88,7 +92,7 @@
       "maxKB": 1.21
     },
     "totalDocs": 8843,
-    "driveSeconds": 20.1
+    "driveSeconds": 20.9
   },
   "failures": [],
   "passed": true

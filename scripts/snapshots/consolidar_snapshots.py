@@ -77,7 +77,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from motor_incremental import IncrementalState, Match, MOTOR_VERSION  # noqa: E402
 
 COMPETITION_ID = "brasileirao-serie-a"
-PIPELINE_VERSION = "consolidar_snapshots.py v1.2"
+PIPELINE_VERSION = "consolidar_snapshots.py v1.3"
 JOGOS_POR_RODADA = 10
 RODADAS_POR_TEMPORADA = 38
 BATCH_LIMIT = 450  # abaixo do limite de 500 do Firestore por batch
@@ -474,6 +474,25 @@ def consolidate_season(matches: list[Match], season: int, edition_id: str,
         "lastConsolidatedRound": 0, "lastStateHash": None, "rounds": {},
         "motorVersion": MOTOR_VERSION, "pipelineVersion": PIPELINE_VERSION,
     }
+    # O documento de processamento pode já existir no formato do importador
+    # (gravar_firestore.py: competitionId/season/editionId/importador/
+    # totalJogos/rodadas/fontePrincipal/fonteValidacao/dataImportacao/
+    # ultimaImportacao/importadoEm), sem as chaves do pipeline. Sem
+    # normalizar aqui, o primeiro acesso a processing["rounds"] quebra com
+    # KeyError no caminho live — foi o que derrubou a execução live de 2026
+    # (run 47516635743). O dry-run não via porque o DryRunStore começa vazio
+    # e cai no default acima. Preserva os campos do importador; só completa
+    # as chaves do pipeline que faltam.
+    for _chave, _padrao in (
+            ("competitionId", COMPETITION_ID),
+            ("season", season),
+            ("editionId", edition_id),
+            ("lastConsolidatedRound", 0),
+            ("lastStateHash", None),
+            ("rounds", {}),
+            ("motorVersion", MOTOR_VERSION),
+            ("pipelineVersion", PIPELINE_VERSION)):
+        processing.setdefault(_chave, _padrao)
 
     if reprocess_from is not None:
         # Descarta o cursor a partir da rodada afetada; snapshots anteriores ficam.
