@@ -6,7 +6,7 @@
     },
     "pipeline_drive": {
       "ok": true,
-      "detail": "23.2s; 8843 docs; previsões geradas: 1890"
+      "detail": "20.1s; 8843 docs; previsões geradas: 1890"
     },
     "pipeline_gerou_1890": {
       "ok": true,
@@ -51,9 +51,13 @@
     "temporada_vazia": {
       "ok": true,
       "detail": "arquivo vazio: exit 0, escritos 0; jogos de outra temporada: exit 0, escritos 0"
+    },
+    "official_current_live": {
+      "ok": true,
+      "detail": "put/get official/current ok=True; caminho antigo rejeitado=True; caminhos ímpares escritos: 0; officials distintos em official/current: 20 (previsões geradas: 20); locks aplicados: 9 (esperados: 9 — Cuiabá x Vitória, adiado para 05/06, ainda não congelado); caminho do app existe=True; versions conferem=True"
     }
   },
-  "driveSeconds": 23.2,
+  "driveSeconds": 20.1,
   "maxDiff": 0.0,
   "metrics": {
     "correct1x2": 915,
@@ -84,7 +88,7 @@
       "maxKB": 1.21
     },
     "totalDocs": 8843,
-    "driveSeconds": 23.2
+    "driveSeconds": 20.1
   },
   "failures": [],
   "passed": true

@@ -15,7 +15,11 @@ O que faz, por temporada:
      em seasons/{season}/team-states/{editionId}_{teamSlug}_{round}.
   4. Gera as previsões da próxima rodada em
      seasons/{season}/predictions/{editionId}_{matchId}/versions/{version}
-     (PREVIEW_INITIAL) e o documento .../official correspondente.
+     (PREVIEW_INITIAL) e o documento .../official/current correspondente.
+     (O ponteiro vive em `official/current`, não em `official`: um caminho
+     com 5 segmentos não é um documento Firestore válido, e o `_ref` do
+     FirestoreStore quebra com IndexError — é o que o app lê, ver
+     PrevisoesProntas.kt.)
   5. Congela no início de cada jogo: previsões cujo apito já passou viram
      LOCKED_AT_KICKOFF (versão + timestamp) e nunca mais são reescritas.
 
@@ -73,7 +77,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from motor_incremental import IncrementalState, Match, MOTOR_VERSION  # noqa: E402
 
 COMPETITION_ID = "brasileirao-serie-a"
-PIPELINE_VERSION = "consolidar_snapshots.py v1.1"
+PIPELINE_VERSION = "consolidar_snapshots.py v1.2"
 JOGOS_POR_RODADA = 10
 RODADAS_POR_TEMPORADA = 38
 BATCH_LIMIT = 450  # abaixo do limite de 500 do Firestore por batch
@@ -190,6 +194,14 @@ class FirestoreStore:
 
     def _ref(self, path: str):
         parts = path.split("/")
+        if len(parts) % 2 != 0:
+            # Documento Firestore precisa de nº par de segmentos
+            # (coleção/documento/...). Um caminho ímpar (ex.: o antigo
+            # `.../predictions/{doc}/official`, 5 segmentos) não é um
+            # documento válido — falhar aqui, com mensagem clara, em vez de
+            # IndexError dentro do loop.
+            raise ValueError(
+                f"caminho de documento inválido (nº ímpar de segmentos): {path}")
         ref = self.db.collection(parts[0]).document(parts[1])
         for i in range(2, len(parts), 2):
             ref = ref.collection(parts[i]).document(parts[i + 1])
@@ -314,7 +326,7 @@ def build_team_states(season: int, edition_id: str, round_no: int,
 def build_prediction_docs(season: int, edition_id: str, state: IncrementalState,
                           target: Match, from_round: int,
                           generated_at: str) -> list[tuple[str, dict]]:
-    """Versão PREVIEW_INITIAL + official de um jogo da próxima rodada."""
+    """Versão PREVIEW_INITIAL + official/current de um jogo da próxima rodada."""
     pred = state.predict(target)
     if pred is None:
         return []  # sem histórico anterior: sem palpite (regra do Kotlin)
@@ -359,7 +371,7 @@ def build_prediction_docs(season: int, edition_id: str, state: IncrementalState,
         "updatedAt": generated_at,
     }
     return [(f"{base}/versions/{version_id}", version_doc),
-            (f"{base}/official", official_doc)]
+            (f"{base}/official/current", official_doc)]
 
 
 # ---------------------------------------------------------------------------
@@ -407,7 +419,7 @@ def generate_next_round_predictions(store, season: int, edition_id: str,
     """
     generated = 0
     for target in matches_by_round.get(target_round, []):
-        official_path = f"{prediction_base_path(season, edition_id, target.match_id)}/official"
+        official_path = f"{prediction_base_path(season, edition_id, target.match_id)}/official/current"
         existing = store.get(official_path)
         if existing and existing.get("status") == "LOCKED_AT_KICKOFF":
             continue
@@ -596,7 +608,7 @@ def lock_due_predictions(store, matches: list[Match], season: int,
         if kickoff > now:
             continue
         base = prediction_base_path(season, edition_id, m.match_id)
-        official = store.get(f"{base}/official")
+        official = store.get(f"{base}/official/current")
         if not official or official.get("status") == "LOCKED_AT_KICKOFF":
             continue
         version = official["currentVersion"]
@@ -605,7 +617,7 @@ def lock_due_predictions(store, matches: list[Match], season: int,
         official["frozenVersion"] = version
         official["frozenAt"] = utcnow_iso()
         official["updatedAt"] = official["frozenAt"]
-        store.put(f"{base}/official", official)
+        store.put(f"{base}/official/current", official)
         locked += 1
     return locked
 

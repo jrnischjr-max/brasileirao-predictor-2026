@@ -43,7 +43,7 @@ o app lê as previsões prontas no Firestore.
   — uma versão por (rodada de origem, hash do estado): `probs` (Elo 1X2),
   `poissonProbs`, `blendProbs`, `score`, `expectedGoals`, `targetOutcome`,
   `generatedFromRound`, `dataVersion` (= hash do estado).
-- `seasons/{season}/predictions/{editionId}_{matchId}/official` — ponteiro
+- `seasons/{season}/predictions/{editionId}_{matchId}/official/current` — ponteiro
   `currentVersion` + `status` (`PREVIEW_INITIAL` → `LOCKED_AT_KICKOFF`,
   com `frozenVersion`/`frozenAt`). **Versão congelada nunca é reescrita.**
 - `seasons/{season}/processing/{editionId}` — controle: última rodada
@@ -120,5 +120,7 @@ previsão retroativa). Por isso a validação simula o relógio por rodada.
 - Regras de leitura de `seasons/` no Firestore para o app (item separado).
 - Decisão sobre o agendamento: manual por dispatch até o workflow chegar
   à branch padrão, ou levar só o workflow para a `main`.
-- O app passar a ler `predictions/.../official` em vez de calcular
-  (mudança no app, fora deste pipeline).
+- O app passar a ler `predictions/.../official/current` em vez de calcular
+  (PR #7, mergeado em 2026-12-04) — com fallback local quando não há
+  previsão pronta. Para o caminho rápido valer, faltam: regras de leitura
+  de `seasons/` no Firestore e popular as previsões com o consolidate live.
