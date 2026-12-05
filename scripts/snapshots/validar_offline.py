@@ -21,6 +21,16 @@ mesma base local 2022-2026 (1.900 jogos). Testa ainda:
   9. temporada vazia: a CLI encerra com sucesso (exit 0) e sem escrever
      nada quando a temporada ainda não tem jogos (era o erro que derrubou
      o dry-run do merge do PR #4, run 47427895459).
+ 10. official/current no caminho live: o ponteiro da previsão vigente vive
+     em `.../predictions/{doc}/official/current` (6 segmentos), não em
+     `.../official` (5 segmentos, inválido — o `_ref` do FirestoreStore
+     quebrava com IndexError na primeira escrita live, e a validação
+     offline não via porque usa DryRunStore/arquivos). Regressão com um
+     cliente falso do Admin SDK: put/get no caminho novo, rejeição do
+     caminho antigo e uma mini-consolidação live simulada (2024, R1–R2)
+     com o FirestoreStore, conferindo que todos os caminhos escritos têm
+     nº par de segmentos e que os officials estão em `official/current`
+     — o mesmo caminho que o app lê (PrevisoesProntas.kt).
 
 Não toca no Firestore nem na rede. O relógio (`now`) é simulado por rodada:
 para consolidar a rodada R, now = 1 min antes do primeiro apito da rodada
@@ -150,9 +160,9 @@ def load_current_predictions(out_dir: Path) -> dict[tuple, dict]:
     por (season, round, home, away). Um jogo pode ter várias versões (ex.:
     após correção de resultado); a vigente é a do official."""
     preds = {}
-    for f in (out_dir / "seasons").rglob("predictions/*/official.json"):
+    for f in (out_dir / "seasons").rglob("predictions/*/official/current.json"):
         off = json.loads(f.read_text(encoding="utf-8"))
-        vfile = f.parent / "versions" / f"{off['currentVersion']}.json"
+        vfile = f.parent.parent / "versions" / f"{off['currentVersion']}.json"
         doc = json.loads(vfile.read_text(encoding="utf-8"))
         key = (doc["season"], doc["round"], doc["home"], doc["away"])
         assert key not in preds, f"duas previsões vigentes para {key}"
@@ -162,7 +172,7 @@ def load_current_predictions(out_dir: Path) -> dict[tuple, dict]:
 
 def load_officials(out_dir: Path) -> dict[tuple, dict]:
     offs = {}
-    for f in (out_dir / "seasons").rglob("predictions/*/official.json"):
+    for f in (out_dir / "seasons").rglob("predictions/*/official/current.json"):
         doc = json.loads(f.read_text(encoding="utf-8"))
         offs[doc["matchId"]] = doc
     return offs
@@ -228,6 +238,72 @@ def reference_variant_a() -> tuple[dict[tuple, dict], IncrementalState]:
             for m in by_sr[(season, rnd)]:
                 state.apply(m)
     return recs, state
+
+
+# ---------------------------------------------------------------------------
+# Cliente falso do Admin SDK (só o que FirestoreStore usa)
+# ---------------------------------------------------------------------------
+class _FakeSnapshot:
+    def __init__(self, doc):
+        self._doc = doc
+
+    @property
+    def exists(self):
+        return self._doc is not None
+
+    def to_dict(self):
+        return dict(self._doc) if self._doc is not None else None
+
+
+class _FakeDocRef:
+    def __init__(self, root, path):
+        self._root = root
+        self._path = path
+
+    def collection(self, name):
+        return _FakeCollection(self._root, f"{self._path}/{name}")
+
+    def set(self, doc, merge=False):
+        self._root[self._path] = dict(doc)
+
+    def get(self):
+        return _FakeSnapshot(self._root.get(self._path))
+
+
+class _FakeCollection:
+    def __init__(self, root, path):
+        self._root = root
+        self._path = path
+
+    def document(self, doc_id):
+        return _FakeDocRef(self._root, f"{self._path}/{doc_id}")
+
+
+class _FakeBatch:
+    def __init__(self, root):
+        self._root = root
+        self._pending = []
+
+    def set(self, ref, doc, merge=False):
+        self._pending.append((ref, doc))
+
+    def commit(self):
+        for ref, doc in self._pending:
+            ref.set(doc)
+        self._pending = []
+
+
+class _FakeFirestore:
+    """Só collection/document/batch — o suficiente para FirestoreStore."""
+
+    def __init__(self):
+        self.docs = {}
+
+    def collection(self, name):
+        return _FakeCollection(self.docs, name)
+
+    def batch(self):
+        return _FakeBatch(self.docs)
 
 
 # ---------------------------------------------------------------------------
@@ -595,6 +671,81 @@ def main() -> int:
         detalhes_vazio.append(f"{nome}: exit {proc.returncode}, "
                               f"escritos {len(escritos)}")
     check("temporada_vazia", vazios_ok, "; ".join(detalhes_vazio))
+
+    # -- 10. official/current no caminho live (regressão) ---------------------
+    # O ponteiro da previsão vigente vive em `.../official/current` (6
+    # segmentos), o mesmo caminho que o app lê (PrevisoesProntas.kt). O
+    # caminho antigo `.../official` (5 segmentos) não é um documento
+    # Firestore válido: o `_ref` quebrava com IndexError na primeira
+    # escrita/leitura live, e a validação offline não via porque usa
+    # DryRunStore (arquivos). Regressão com um cliente falso do Admin SDK
+    # + uma mini-consolidação live simulada (2024, R1–R2) via FirestoreStore.
+    fake_db = _FakeFirestore()
+    fake_store = cs.FirestoreStore(fake_db)
+    base_teste = "seasons/2024/predictions/brasileirao-serie-a-2024_999"
+    doc_teste = {"currentVersion": "r0-abcdef12", "status": "PREVIEW_INITIAL"}
+    fake_store.put(f"{base_teste}/official/current", doc_teste)
+    lido = fake_store.get(f"{base_teste}/official/current")
+    put_get_ok = lido is not None and lido.get("currentVersion") == "r0-abcdef12"
+    try:
+        fake_store.get(f"{base_teste}/official")
+        antigo_rejeitado = False
+    except ValueError as exc:
+        antigo_rejeitado = "ímpar" in str(exc)
+    matches_2024 = all_matches[2024]
+    by_rnd_2024 = by_round(matches_2024)
+    # Dirigido rodada a rodada, como o job em produção (o `now` de cada
+    # chamada é 1 min antes do primeiro apito da rodada seguinte).
+    edition_2024 = cs.edition_id_for(2024)
+    rep_mini1 = cs.consolidate_season(
+        matches_2024, 2024, edition_2024, fake_store,
+        start_round=1, end_round=1, now=now_for_round(by_rnd_2024, 1))
+    rep_mini2 = cs.consolidate_season(
+        matches_2024, 2024, edition_2024, fake_store,
+        start_round=2, end_round=2, now=now_for_round(by_rnd_2024, 2))
+    gen_mini = rep_mini1["predictionsGenerated"] + rep_mini2["predictionsGenerated"]
+    locks_mini = rep_mini2["locksApplied"]
+    # Locks esperados: só os jogos da R2 com apito <= now. A R2 de 2024 tem
+    # um jogo adiado (Cuiabá x Vitória, 05/06/2024) cujo apito é DEPOIS do
+    # primeiro apito da R3 — as rodadas se sobrepõem no calendário, então
+    # ele ainda não está congelado aqui. É comportamento correto, não bug.
+    now2 = now_for_round(by_rnd_2024, 2)
+    locks_esperados = sum(1 for m in by_rnd_2024[2] if kickoff(m) <= now2)
+    adiado = next(m for m in by_rnd_2024[2]
+                  if m.home == "Cuiabá" and m.away == "Vitória")
+    off_adiado = fake_db.docs.get(
+        f"seasons/2024/predictions/brasileirao-serie-a-2024_"
+        f"{adiado.match_id}/official/current")
+    adiado_nao_congelado = (off_adiado is not None
+                            and off_adiado.get("status") != "LOCKED_AT_KICKOFF")
+    escritos_fake = fake_store.written
+    impares = [p for p in escritos_fake if len(p.split("/")) % 2 != 0]
+    # Caminhos distintos (o lock regrava officials já escritos).
+    officials_mini = {p for p in escritos_fake if p.endswith("/official/current")}
+    # O caminho que o app lê para um jogo da R2 (primeiro da rodada):
+    jogo_r2 = by_rnd_2024[2][0]
+    caminho_app = (f"seasons/2024/predictions/"
+                   f"brasileirao-serie-a-2024_{jogo_r2.match_id}/official/current")
+    caminho_app_ok = caminho_app in fake_db.docs
+    # Cada official aponta para uma versão que existe no store falso:
+    versoes_ok = all(
+        fake_db.docs[p]["currentVersion"] is not None
+        and (p.rsplit("/official/current", 1)[0]
+             + f"/versions/{fake_db.docs[p]['currentVersion']}") in fake_db.docs
+        for p in officials_mini if p != f"{base_teste}/official/current")
+    check("official_current_live",
+          put_get_ok and antigo_rejeitado and not impares
+          and len(officials_mini) - 1 == gen_mini == 20
+          and locks_mini == locks_esperados and adiado_nao_congelado
+          and caminho_app_ok and versoes_ok,
+          f"put/get official/current ok={put_get_ok}; caminho antigo "
+          f"rejeitado={antigo_rejeitado}; caminhos ímpares escritos: "
+          f"{len(impares)}; officials distintos em official/current: "
+          f"{len(officials_mini) - 1} (previsões geradas: {gen_mini}); "
+          f"locks aplicados: {locks_mini} (esperados: {locks_esperados} — "
+          f"Cuiabá x Vitória, adiado para 05/06, ainda não congelado); "
+          f"caminho do app existe={caminho_app_ok}; versions conferem="
+          f"{versoes_ok}")
 
     # -- Saída ----------------------------------------------------------------
     results["failures"] = failures

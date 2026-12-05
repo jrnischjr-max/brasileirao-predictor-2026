@@ -38,7 +38,7 @@ escolhido porque:
 | §2.2 "tamanho da amostra e nível de confiança" | `games` (jogos do time) e `sampleSize` (total de jogos no estado) no team-state; **sem campo de confiança** | Não há estimativa de confiança no motor atual; inventar uma seria número sem lastro. (Caveat: `sampleSize` é o total da liga no estado — 1.900 ao fim de 2026 — e não a amostra do time; a amostra do time é `games`.) |
 | §5 nomes lógicos de coleções | Mapeados para a hierarquia canônica do contrato (`seasons/{season}/`, ver §2) | A própria §5 diz que os nomes são "contratos lógicos, não caminhos Firestore já implantados", e o contrato de temporada aprovado por Valdir em 2026-12-04 define `seasons/{season}/` como estrutura única. |
 | §4 estados `CONTEXT_UPDATED` e `LINEUP_CONFIRMED` | **Não implementados neste pipeline** — só `PREVIEW_INITIAL` e `LOCKED_AT_KICKOFF` | Dependem da camada de contexto (§2.3: lesões, suspensões, convocações, escalações), que é outra frente (validação da API-Football + piloto Transfermarkt, em andamento). O modelo de versões já suporta novas versões: quando o contexto existir, ele gera uma nova versão e move o ponteiro `official` — sem mudar o esquema. |
-| §7 consumo pelo Android | **Fora deste pipeline** | Exige mudança no app (ler `predictions/.../official` em vez de calcular). Item separado. |
+| §7 consumo pelo Android | **Feito no PR #7** (mergeado em 2026-12-04, commit `123f195`): o app lê `predictions/.../official/current` em vez de calcular, com fallback local. |
 
 ## 2. Esquema de dados (contrato `seasons/{season}/`)
 
@@ -59,7 +59,7 @@ escolhido porque:
   `targetOutcome`, `generatedFromRound`, `dataVersion` (= hash do estado
   que a gerou), `modelVersion`, `generatedAt`. `versionId` =
   `r{rodadaDeOrigem}-{hashDoEstado[:8]}`.
-- `seasons/{season}/predictions/{editionId}_{matchId}/official` — ponteiro:
+- `seasons/{season}/predictions/{editionId}_{matchId}/official/current` — ponteiro:
   `currentVersion`, `status` (`PREVIEW_INITIAL` → `LOCKED_AT_KICKOFF`),
   `frozenVersion`, `frozenAt`, `updatedAt`. **Versão congelada nunca é
   reescrita.**
@@ -105,7 +105,7 @@ comportamento que o backtest validou.
 
 ## 4. Validação offline
 
-`validar_offline.py` — 13 verificações, **13/13 passando**, sobre a base
+`validar_offline.py` — 14 verificações, **14/14 passando**, sobre a base
 local 2022–2026 (1.900 jogos, a mesma já no Firestore). Roda em ~35 s,
 sem tocar no Firestore nem na rede. Resultado completo em
 `validacao/resultados-validacao.json`.
@@ -123,6 +123,7 @@ sem tocar no Firestore nem na rede. Resultado completo em
 | Jogo adiado (Flamengo × Cuiabá, R15/2024) | Rodada aberta detectada; previsões da R16 geradas da R14 e depois regeneradas da R15 |
 | Congelamento final | 1.890/1.890 `LOCKED_AT_KICKOFF`, `frozenVersion == currentVersion` |
 | Temporada vazia (ainda não começou) | CLI com JSON vazio e com jogos de outra temporada: **exit 0**, mensagem "Temporada 2027 ainda sem jogos — nada a consolidar", **0 escritas** (ver §9) |
+| official/current no caminho live (regressão) | Cliente falso do Admin SDK + mini-consolidação live simulada (2024, R1–R2) via `FirestoreStore`: put/get em `.../official/current` ok; caminho antigo `.../official` rejeitado; **0 caminhos ímpares escritos**; 20 officials distintos em `official/current` (20 previsões geradas); 9 locks (Cuiabá × Vitória, adiado para 05/06, ainda não congelado — correto); caminho que o app lê existe; versions conferem (ver §10) |
 | Custo e tamanho | ver §5 |
 
 Detalhe da validação: o relógio (`now`) é simulado por rodada — para
@@ -200,7 +201,7 @@ importados.
 6. **Primeira consolidação live** — depois que os jogos de 2027 forem
    importados e a R1 fechar, dispatch com `mode=consolidate`,
    `dry_run=false`. Conferir: `round-stats/..._1`, 20 team-states e as
-   10 previsões da R2 em `predictions/.../official` (`PREVIEW_INITIAL`).
+   10 previsões da R2 em `predictions/.../official/current` (`PREVIEW_INITIAL`).
 7. **Operação** — dispatch manual após cada rodada (ou agendamento,
    ver abaixo). O job é idempotente: reexecutar é seguro.
 
@@ -229,8 +230,7 @@ execução por vez).
       já auditado).
 - [ ] Decisão sobre o agendamento (dispatch manual até o workflow chegar
       à branch padrão, ou levar só o workflow para a `main`).
-- [ ] O app 2027 passar a ler `predictions/.../official` (mudança no
-      app, fora deste pipeline).
+- [x] O app 2027 passar a ler `predictions/.../official/current` — feito no PR #7 (mergeado em 2026-12-04, commit `123f195`), com fallback local.
 - [ ] Camada de contexto (§2.3 da especificação: desfalques, convocações,
       escalações) para gerar versões `CONTEXT_UPDATED`/`LINEUP_CONFIRMED`
       — frente separada, em andamento (API-Football + Transfermarkt).
@@ -244,7 +244,7 @@ execução por vez).
 - `snapshots/consolidar_snapshots.py` — o job (CLI: `--season`,
   `--fonte json|firestore`, `--end-round`, `--reprocess-from`,
   `--state-file`, `--write-preseason`, `--live`, `--now`).
-- `snapshots/validar_offline.py` — validação (13/13 passando).
+- `snapshots/validar_offline.py` — validação (14/14 passando).
 - `snapshots/validacao/resultados-validacao.json` — números da validação.
 - `snapshots/estado-final-2026.json` — estado validado p/ o bootstrap.
 - `snapshots/workflow-consolidar-snapshots.yml` — workflow pronto p/ colar.
@@ -287,3 +287,52 @@ carregamento — é o mesmo ramo para as duas fontes.
 **Entrega:** branch `ajuste-temporada-vazia` (a partir da `develop/2027`)
 + PR rascunho para `develop/2027`, sem merge. Depois do merge, o
 dry-run do workflow deve passar com a mensagem de temporada vazia.
+
+## 10. Correção do ponteiro `official` → `official/current` (v1.2, 2026-12-04)
+
+**O bug:** o pipeline gravava/lia o ponteiro da previsão vigente em
+`seasons/{season}/predictions/{editionId}_{matchId}/official` — um caminho
+com **5 segmentos**, que não é um documento Firestore válido (documento
+precisa de número par de segmentos: coleção/documento/...). O
+`FirestoreStore._ref` faz `parts[i + 1]` em passos de 2 e quebra com
+`IndexError` nesse caminho, na primeira escrita/leitura live — nas 3
+ocorrências: escrita em `build_prediction_docs`, leitura em
+`generate_next_round_predictions` e leitura/escrita em
+`lock_due_predictions`. Só não apareceu porque a validação offline usa
+`DryRunStore` (arquivos), que aceita qualquer caminho.
+
+**A correção (`consolidar_snapshots.py`, `PIPELINE_VERSION` v1.2):**
+`f"{base}/official"` → `f"{base}/official/current"` nas 3 ocorrências
+(`build_prediction_docs`, `generate_next_round_predictions`,
+`lock_due_predictions`). O caminho corrigido é exatamente o que o app lê:
+`PrevisoesProntas.kt` faz
+`previsoes.collection("official").document("current")` (PR #7, mergeado
+em 2026-12-04, commit `123f195`). Defesa extra: `_ref` agora rejeita
+caminhos com nº ímpar de segmentos com `ValueError` e mensagem clara, em
+vez de `IndexError` dentro do loop.
+
+**O que não muda:** nenhum número do backtest e nenhum outro aspecto do
+esquema — só o sufixo `/current` no documento do ponteiro. O documento
+continua com os mesmos campos (`currentVersion`, `status`,
+`frozenVersion`, `frozenAt`, `updatedAt`).
+
+**Validação:** `validar_offline.py` ganhou a verificação 10
+(`official_current_live`): cliente falso do Admin SDK (só
+collection/document/batch) + mini-consolidação live simulada (2024,
+R1–R2) via `FirestoreStore` — put/get em `.../official/current` ok,
+caminho antigo rejeitado com `ValueError`, **0 caminhos ímpares
+escritos**, 20 officials distintos em `official/current` (20 previsões
+geradas), 9 locks (Cuiabá × Vitória, adiado para 05/06/2024, ainda não
+congelado — correto, o apito é depois do primeiro apito da R3), caminho
+que o app lê existe e cada `currentVersion` confere com um documento em
+`versions/`. Os leitores de officials do validador passaram a ler
+`predictions/*/official/current.json` (e `load_current_predictions`
+ajustou o caminho das versões para `f.parent.parent / "versions"`).
+**14/14 passando** (equivalência 0,0 em 1.890/1.890; 48,4% 1X2;
+13,1% placar — idênticos ao backtest).
+
+**Entrega:** branch `correcao-official-current` (a partir da
+`develop/2027`) + PR rascunho para `develop/2027`, sem merge. Depois do
+merge, a primeira consolidação live deixa de falhar no ponteiro. O
+contrato (`contrato-temporada-2027.md` §4.3) e o README foram atualizados
+para `.../official/current`.
