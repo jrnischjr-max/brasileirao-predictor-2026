@@ -38,16 +38,25 @@ object HistoricoPalpitesNuvem {
             .document(uid)
             .collection("historicoPalpites")
 
-    private fun arquivoCache(context: Context, uid: String): File {
-        val hash = MessageDigest.getInstance("SHA-256")
+    private fun hashUid(uid: String): String =
+        MessageDigest.getInstance("SHA-256")
             .digest(uid.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return File(context.applicationContext.filesDir, "historico_usuario_$hash.json")
+
+    // Cache separado por edição (contrato §4.3): o histórico de uma edição
+    // nunca aparece na tela de outra, nem vindo do cache local. O arquivo
+    // antigo (sem edição no nome) fica órfão e é apagado na primeira
+    // gravação do cache por edição (ver gravarCache).
+    private fun arquivoCache(context: Context, uid: String, editionId: String): File {
+        return File(context.applicationContext.filesDir, "historico_usuario_${hashUid(uid)}_$editionId.json")
     }
 
-    private fun lerCache(context: Context, uid: String): List<JSONObject>? {
+    private fun arquivoCacheLegado(context: Context, uid: String): File =
+        File(context.applicationContext.filesDir, "historico_usuario_${hashUid(uid)}.json")
+
+    private fun lerCache(context: Context, uid: String, editionId: String): List<JSONObject>? {
         return try {
-            val arquivo = arquivoCache(context, uid)
+            val arquivo = arquivoCache(context, uid, editionId)
             if (!arquivo.exists() || arquivo.length() == 0L) return null
             val array = JSONArray(arquivo.readText(Charsets.UTF_8))
             (0 until array.length()).mapNotNull { array.optJSONObject(it) }
@@ -56,9 +65,9 @@ object HistoricoPalpitesNuvem {
         }
     }
 
-    private fun gravarCache(context: Context, uid: String, lista: List<JSONObject>) {
+    private fun gravarCache(context: Context, uid: String, editionId: String, lista: List<JSONObject>) {
         try {
-            val arquivo = arquivoCache(context, uid)
+            val arquivo = arquivoCache(context, uid, editionId)
             val temporario = File(arquivo.parentFile, "${arquivo.name}.tmp")
             val array = JSONArray()
             lista.forEach { array.put(it) }
@@ -67,28 +76,42 @@ object HistoricoPalpitesNuvem {
                 arquivo.writeText(array.toString(), Charsets.UTF_8)
                 temporario.delete()
             }
+            // Apaga o cache antigo (sem edição) para não deixar um
+            // histórico de outra edição parado no aparelho.
+            try {
+                arquivoCacheLegado(context, uid).delete()
+            } catch (_: Exception) {
+                // O cache é auxiliar: falhas locais não podem bloquear o Firebase.
+            }
         } catch (_: Exception) {
             // O cache é auxiliar: falhas locais não podem bloquear o Firebase.
         }
     }
 
+    // Leitura isolada por edição (contrato §4.3, ponto 2 da revisão):
+    // carrega só os palpites da edição pedida (por padrão, a edição ativa
+    // em EditionConfig). Registros sem "editionId" (anteriores ao PR #16)
+    // não aparecem — o histórico de 2026 fica preservado no Firestore,
+    // mas nunca misturado com o de 2027.
     fun carregar(
         uid: String,
         context: Context,
+        editionId: String = EditionConfig.EDITION_ID,
         callback: (List<JSONObject>?, String?) -> Unit
     ) {
-        val cache = lerCache(context, uid)
+        val cache = lerCache(context, uid, editionId)
         if (cache != null) {
             mainHandler.post { callback(cache, null) }
         }
-        carregar(uid) { lista, erro ->
-            if (lista != null) gravarCache(context, uid, lista)
+        carregar(uid, editionId) { lista, erro ->
+            if (lista != null) gravarCache(context, uid, editionId, lista)
             if (lista != null || cache == null) callback(lista, erro)
         }
     }
 
     fun carregar(
         uid: String,
+        editionId: String = EditionConfig.EDITION_ID,
         callback: (List<JSONObject>?, String?) -> Unit
     ) {
         // Busca em páginas pequenas para evitar baixar milhares de documentos
@@ -98,6 +121,7 @@ object HistoricoPalpitesNuvem {
 
         fun buscarProximaPagina() {
             var consulta = colecao(uid)
+                .whereEqualTo("editionId", editionId)
                 .orderBy(FieldPath.documentId())
                 .limit(200)
 
@@ -427,9 +451,13 @@ object HistoricoPalpitesNuvem {
             }
     }
 
+    // Atualiza os resultados só da edição pedida (por padrão, a ativa):
+    // sem o filtro, os documentos de 2026 voltariam para a lista exibida
+    // através do retorno `atualizados`, desfazendo o isolamento do carregar().
     fun atualizarResultados(
         uid: String,
         jogos: List<JSONObject>,
+        editionId: String = EditionConfig.EDITION_ID,
         callback: (List<JSONObject>?, String?) -> Unit
     ) {
         // Indexa os jogos uma única vez. Antes, cada documento do Firestore
@@ -445,7 +473,7 @@ object HistoricoPalpitesNuvem {
             jogosPorChave[chave] = jogo
         }
 
-        colecao(uid).get()
+        colecao(uid).whereEqualTo("editionId", editionId).get()
             .addOnSuccessListener { documentos ->
                 // Toda conversão, comparação e preparação de gravação acontece
                 // fora da thread principal para a aba abrir sem congelar.
