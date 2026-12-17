@@ -883,6 +883,7 @@ fun TelaPrincipal(
     }
     var menuTimeCoracaoAberto by remember { mutableStateOf(false) }
     // Fase 4: controle das notificações de marco (Configurações) e
+    // (revalidação de compilação na CI, sem mudança de comportamento)
     // diálogo de atualização (manual e automática da fase de teste).
     var marcosAtivos by remember {
         mutableStateOf(NotificacoesMarco.ativo(context))
