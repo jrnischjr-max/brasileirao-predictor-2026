@@ -81,6 +81,19 @@ fun PredictorApp() {
     val auth = remember { FirebaseAuth.getInstance() }
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current
+    // Versão no topo, derivada do próprio APK (nunca hardcoded):
+    // versionName + build N (versionCode 20000+N na edição 2027).
+    val textoVersao = remember {
+        try {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val codigo: Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
+                else @Suppress("DEPRECATION") info.versionCode.toLong()
+            val build: Long = if (codigo > 20000L) codigo - 20000L else codigo
+            "Versão ${info.versionName ?: "2027"} • build $build"
+        } catch (e: Exception) {
+            ""
+        }
+    }
     val activity = context as? FragmentActivity
     var introVisivel by remember { mutableStateOf(true) }
     var mensagemGoogle by remember { mutableStateOf("") }
@@ -1240,6 +1253,13 @@ fun TelaPrincipal(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    if (textoVersao.isNotBlank()) {
+                        Text(
+                            textoVersao,
+                            color = Color.LightGray,
+                            fontSize = 11.sp
+                        )
+                    }
                     // Fase 2 clean: status de dados único no topo, derivado
                     // da busca real de jogos. Ausência nunca vira ✅.
                     Text(
