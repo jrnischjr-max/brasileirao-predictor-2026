@@ -20,6 +20,17 @@ data class ReleaseInfo(
 )
 
 object AtualizadorApp {
+    // Fase 4 — atualização automática SOMENTE na fase de teste (APK
+    // instalado fora da loja): checagem priorizada ao abrir o app,
+    // silenciosa sem novidade ou erro, reaproveitando este atualizador.
+    //
+    // ⚠️ VERSÃO PLAY STORE: virar esta chave para `false` no build de
+    // publicação. Na loja quem atualiza é a Play Store; instalador
+    // próprio pode violar a política dela. Com `false`, a checagem
+    // automática não roda e o botão "PROCURAR ATUALIZAÇÃO" some das
+    // Configurações — nenhum aviso de atualização fora da loja.
+    const val ATUALIZACAO_AUTOMATICA_FASE_TESTE = true
+
     private const val RELEASE_API =
         "https://api.github.com/repos/jrnischjr-max/brasileirao-predictor-2026/releases/latest"
     private const val APK_NAME = "Brasileirao-Predictor.apk"
@@ -38,8 +49,18 @@ object AtualizadorApp {
                 if (code !in 200..299) throw IllegalStateException("GitHub respondeu HTTP $code.")
                 val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 val tag = release.optString("tag_name")
-                val build = Regex("^brasileirao-build-(\\d+)$").matchEntire(tag)?.groupValues?.get(1)?.toLongOrNull()
+                // Tags de release por edição, espelhando o versionCode do
+                // build.gradle.kts: 2026 = 10000+N (brasileirao-build-N),
+                // 2027 = 20000+N (profeta-2027-build-N). Assim o APK de
+                // teste 2027 nunca recebe oferta de "atualizar" para uma
+                // release 2026 (versionCode menor) — só avisa quando
+                // existir release da própria edição mais nova que a
+                // instalada.
+                val casamento2027 = Regex("^profeta-2027-build-(\\d+)$").matchEntire(tag)
+                val casamento2026 = Regex("^brasileirao-build-(\\d+)$").matchEntire(tag)
+                val build = (casamento2027 ?: casamento2026)?.groupValues?.get(1)?.toLongOrNull()
                     ?: throw IllegalStateException("A versão publicada não possui um número válido.")
+                val baseVersionCode = if (casamento2027 != null) 20000L else 10000L
                 val asset = release.optJSONArray("assets")
                 var apkUrl = ""
                 if (asset != null) {
@@ -52,7 +73,7 @@ object AtualizadorApp {
                     }
                 }
                 if (apkUrl.isBlank()) throw IllegalStateException("O APK da publicação não foi encontrado.")
-                val remoteVersionCode = 10000L + build
+                val remoteVersionCode = baseVersionCode + build
                 val packageInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 val installedVersion = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
                 val info = ReleaseInfo(

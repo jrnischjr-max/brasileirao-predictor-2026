@@ -45,6 +45,9 @@ fun TelaPalpites(
     var analisesPorJogo by remember { mutableStateOf<Map<String, AnalisePalpite>>(emptyMap()) }
     var calculandoAnalises by remember { mutableStateOf(false) }
     var historicoVersao by remember { mutableStateOf(0) }
+    // Fase 4: sobe quando o histórico termina de sincronizar com os
+    // resultados — evidência completa para o marco de rodada encerrada.
+    var historicoSincronizadoVersao by remember { mutableStateOf(0) }
 
     // true quando o Worker responde 404 para a temporada ativa: a
     // temporada existe no contrato, mas ainda não tem jogos publicados.
@@ -66,6 +69,7 @@ fun TelaPalpites(
                 historico.clear()
                 historico.addAll(lista)
                 historicoVersao++
+                historicoSincronizadoVersao++
                 erroHistorico = ""
             } else {
                 erroHistorico = mensagem ?: "Não foi possível carregar o histórico."
@@ -83,6 +87,7 @@ fun TelaPalpites(
             if (atualizados != null) {
                 historico.clear()
                 historico.addAll(atualizados)
+                historicoSincronizadoVersao++
                 erroHistorico = ""
             } else {
                 erroHistorico = mensagem ?: "Não foi possível atualizar o histórico."
@@ -275,6 +280,92 @@ fun TelaPalpites(
 
             analisesPorJogo = resultado
             calculandoAnalises = false
+        }
+    }
+
+    // Fase 4: avaliação das notificações de marco. Só com evidência
+    // completa dos dados carregados — leitura parcial ou ausência nunca
+    // gera marco (lição da Pronta falsa) — e o dedup persistido em
+    // NotificacoesMarco garante uma única notificação por marco/rodada.
+    // Sem jogos da edição importados, nada aqui dispara.
+    LaunchedEffect(
+        jogosProntos, tabelaPronta, calculandoAnalises,
+        analisesPorJogo, historicoSincronizadoVersao, rodadaExibida
+    ) {
+        if (!jogosProntos || temporadaSemJogos || erro.isNotEmpty()) {
+            return@LaunchedEffect
+        }
+
+        // Marco 1: palpites da rodada prontos. Evidência completa =
+        // análises calculadas para TODOS os jogos pendentes da rodada
+        // atual e nenhum deles começou (data inválida conta como
+        // "começou" em partidaComecou e bloqueia o marco).
+        if (tabelaPronta && !calculandoAnalises &&
+            rodadaExibida == rodadaAtual && rodadaAtual in 1..38 &&
+            proximosJogos.isNotEmpty() &&
+            proximosJogos.all { jogo ->
+                analisesPorJogo[PrevisoesProntas.idDoJogo(jogo)] != null &&
+                    !partidaComecou(jogo.optString("data"))
+            }
+        ) {
+            NotificacoesMarco.palpitesProntos(
+                context, EditionConfig.SEASON, rodadaAtual
+            )
+        }
+
+        // Marco 2: rodada encerrada com os pontos do usuário.
+        // Evidência completa = rodada com os 10 jogos da edição na
+        // base, todos finalizados COM placar, histórico sincronizado
+        // com os resultados e todo palpite do usuário na rodada já
+        // avaliado. Qualquer buraco = silêncio, sem registrar dedup.
+        // Só a rodada encerrada mais recente avisa (nada de enxurrada
+        // de marcos antigos ao voltar depois de semanas).
+        if (historicoSincronizadoVersao > 0) {
+            val situacoesFinais = setOf("FINISHED", "FINALIZADO", "AWARDED")
+            val rodadaEncerrada = jogos
+                .filter { it.optInt("temporada", 0) == EditionConfig.SEASON }
+                .groupBy { it.optInt("rodada") }
+                .filterKeys { it in 1..38 }
+                .filterValues { jogosDaRodada ->
+                    jogosDaRodada.size == 10 && jogosDaRodada.all { jogo ->
+                        jogo.optString("situacao").uppercase() in situacoesFinais &&
+                            (jogo.optJSONObject("placar")
+                                ?.optInt("mandante", -1) ?: -1) >= 0 &&
+                            (jogo.optJSONObject("placar")
+                                ?.optInt("visitante", -1) ?: -1) >= 0
+                    }
+                }
+                .keys.maxOrNull()
+
+            if (rodadaEncerrada != null) {
+                val palpitesDoUsuario = historico.filter { registro ->
+                    registro.optInt("temporada", 0) == EditionConfig.SEASON &&
+                        registro.optString("rodada").toIntOrNull() == rodadaEncerrada &&
+                        registro.optString("origem") != "SIMULACAO_HISTORICA" &&
+                        registro.has("usuarioPlacarCasa") &&
+                        registro.has("usuarioPlacarFora")
+                }
+                val todosAvaliados = palpitesDoUsuario.all { registro ->
+                    registro.optBoolean("finalizado") &&
+                        registro.has("usuarioAcertouPlacar") &&
+                        registro.has("usuarioAcertouResultado")
+                }
+                if (todosAvaliados) {
+                    // Regra oficial do ranking: placar exato 3 pontos,
+                    // acertar o resultado (1X2) 1 ponto.
+                    val pontos = palpitesDoUsuario.sumOf { registro ->
+                        when {
+                            registro.optBoolean("usuarioAcertouPlacar") -> 3
+                            registro.optBoolean("usuarioAcertouResultado") -> 1
+                            else -> 0
+                        }
+                    }
+                    NotificacoesMarco.rodadaEncerrada(
+                        context, EditionConfig.SEASON, rodadaEncerrada,
+                        pontos, palpitesDoUsuario.size
+                    )
+                }
+            }
         }
     }
 

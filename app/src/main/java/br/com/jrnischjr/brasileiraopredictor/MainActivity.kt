@@ -882,6 +882,13 @@ fun TelaPrincipal(
         )
     }
     var menuTimeCoracaoAberto by remember { mutableStateOf(false) }
+    // Fase 4: controle das notificações de marco (Configurações) e
+    // diálogo de atualização (manual e automática da fase de teste).
+    var marcosAtivos by remember {
+        mutableStateOf(NotificacoesMarco.ativo(context))
+    }
+    var releaseDisponivel by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var checagemAutomaticaFeita by remember { mutableStateOf(false) }
     val timeTema = timeCoracao ?: time
     val clubesTema = listOf(
         "Flamengo", "Palmeiras", "Corinthians", "São Paulo", "Santos",
@@ -946,26 +953,24 @@ fun TelaPrincipal(
         abaSelecionada = "Início"
     }
 
-    fun verificarAtualizacaoApp() {
+    // Fase 4: `silenciosa` é a checagem automática da fase de teste —
+    // sem novidade ou com erro, nada aparece na tela; só o diálogo de
+    // versão nova. A manual (botão nas Configurações) mostra o andamento
+    // e o resultado, como antes.
+    fun verificarAtualizacaoApp(silenciosa: Boolean = false) {
         val host = activity ?: return
         if (verificandoAtualizacao) return
         verificandoAtualizacao = true
-        mensagemAtualizacao = "Consultando a versão oficial no GitHub..."
+        if (!silenciosa) {
+            mensagemAtualizacao = "Consultando a versão oficial no GitHub..."
+        }
         AtualizadorApp.verificar(host) { release, mensagem ->
             verificandoAtualizacao = false
-            mensagemAtualizacao = mensagem
+            if (!silenciosa) {
+                mensagemAtualizacao = mensagem
+            }
             if (release != null) {
-                val detalhes = release.notes.ifBlank { "Uma nova versão está pronta para instalação." }
-                android.app.AlertDialog.Builder(host)
-                    .setTitle("Atualização disponível")
-                    .setMessage("${release.versionName}\n\n$detalhes\n\nDeseja baixar e instalar agora?")
-                    .setPositiveButton("BAIXAR E INSTALAR") { _, _ ->
-                        AtualizadorApp.baixarEInstalar(host, release) { resultado ->
-                            mensagemAtualizacao = resultado
-                        }
-                    }
-                    .setNegativeButton("DEPOIS", null)
-                    .show()
+                releaseDisponivel = release
             }
         }
     }
@@ -1067,6 +1072,20 @@ fun TelaPrincipal(
         it.optString("rodada").toIntOrNull() == rodadaSelecionada
     }
 
+    // Fase 4: atualização automática priorizada como primeira checagem
+    // ao abrir (antes da carga de jogos), uma vez por abertura, em via
+    // separada e silenciosa sem novidade/erro. SOMENTE fase de teste:
+    // a chave ATUALIZACAO_AUTOMATICA_FASE_TESTE desliga tudo no build
+    // Play Store (ver AtualizadorApp.kt).
+    LaunchedEffect(Unit) {
+        if (AtualizadorApp.ATUALIZACAO_AUTOMATICA_FASE_TESTE &&
+            !checagemAutomaticaFeita
+        ) {
+            checagemAutomaticaFeita = true
+            verificarAtualizacaoApp(silenciosa = true)
+        }
+    }
+
     // Carrega o calendário ao entrar na área autenticada, sem depender da aba Jogos.
     // O WorkManager mantém os lembretes mesmo se o processo for encerrado ou o aparelho reiniciar.
     LaunchedEffect(Unit) {
@@ -1139,6 +1158,52 @@ fun TelaPrincipal(
             outline = corMoldura
         )
     ) {
+    // Fase 4: diálogo de atualização em Compose, no tema do clube —
+    // título em destaque, texto claro sobre fundo escuro, botões
+    // legíveis (lição do aviso escuro). Vale para a checagem manual e
+    // para a automática da fase de teste.
+    releaseDisponivel?.let { release ->
+        AlertDialog(
+            onDismissRequest = { releaseDisponivel = null },
+            containerColor = corCartao,
+            title = {
+                Text(
+                    "Atualização disponível",
+                    color = corDestaque,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "${release.versionName}\n\n" +
+                        release.notes.ifBlank {
+                            "Uma nova versão está pronta para instalação."
+                        } +
+                        "\n\nDeseja baixar e instalar agora?",
+                    color = Color.White
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        releaseDisponivel = null
+                        activity?.let { host ->
+                            AtualizadorApp.baixarEInstalar(host, release) { resultado ->
+                                mensagemAtualizacao = resultado
+                            }
+                        }
+                    }
+                ) {
+                    Text("BAIXAR E INSTALAR", color = corDestaque)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { releaseDisponivel = null }) {
+                    Text("DEPOIS", color = Color.White)
+                }
+            }
+        )
+    }
     Column(
     modifier = Modifier
         .fillMaxSize()
@@ -1496,12 +1561,53 @@ fun TelaPrincipal(
                         )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
+                    // Fase 4: controle das notificações de marco. Os
+                    // lembretes de jogo (30 min antes) continuam como
+                    // estavam, fora deste interruptor.
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = corCartao)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "🔔 NOTIFICAÇÕES DE MARCO",
+                                    color = corDestaque,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Switch(
+                                    checked = marcosAtivos,
+                                    onCheckedChange = { ligado ->
+                                        marcosAtivos = ligado
+                                        NotificacoesMarco.definirAtivo(context, ligado)
+                                    }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Avisa quando os palpites da rodada estiverem " +
+                                    "prontos e quando a rodada encerrar, com " +
+                                    "os seus pontos. Uma vez por marco, sem repetir.",
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                    // Fase 4: procurar atualização fora da loja só existe
+                    // na fase de teste (chave em AtualizadorApp.kt).
+                    if (AtualizadorApp.ATUALIZACAO_AUTOMATICA_FASE_TESTE) {
+                    Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = { verificarAtualizacaoApp() },
                         enabled = !verificandoAtualizacao,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(if (verificandoAtualizacao) "VERIFICANDO ATUALIZAÇÃO..." else "PROCURAR ATUALIZAÇÃO")
+                    }
                     }
                     if (mensagemAtualizacao.isNotBlank()) {
                         Text(
