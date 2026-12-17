@@ -24,6 +24,26 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Testes do Worker
+        if: hashFiles('worker/worker.test.mjs') != ''
+        run: |
+          node --check worker/worker.js
+          node worker/worker.test.mjs
+
+      - name: Testes do motor de palpites
+        if: hashFiles('tests/MotorPalpitesTest.kt') != ''
+        run: |
+          curl -sL -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
+          unzip -q /tmp/kotlin.zip -d /tmp
+          curl -sL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          /tmp/kotlinc/bin/kotlinc app/src/main/java/br/com/jrnischjr/brasileiraopredictor/MotorPalpites.kt tests/MotorPalpitesTest.kt -cp /tmp/json.jar -include-runtime -d /tmp/motor-test.jar
+          java -cp /tmp/motor-test.jar:/tmp/json.jar br.com.jrnischjr.brasileiraopredictor.MotorPalpitesTestKt
+
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
