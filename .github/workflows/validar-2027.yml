@@ -38,9 +38,11 @@ jobs:
       - name: Testes do motor de palpites
         if: hashFiles('tests/MotorPalpitesTest.kt') != ''
         run: |
-          curl -sL -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
-          unzip -q /tmp/kotlin.zip -d /tmp
-          curl -sL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
+          unzip -q -o /tmp/kotlin.zip -d /tmp
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          test -s /tmp/json.jar
+          jar tf /tmp/json.jar | grep -q '^org/json/JSONObject.class$'
           /tmp/kotlinc/bin/kotlinc app/src/main/java/br/com/jrnischjr/brasileiraopredictor/MotorPalpites.kt tests/MotorPalpitesTest.kt -cp /tmp/json.jar -include-runtime -d /tmp/motor-test.jar
           java -cp /tmp/motor-test.jar:/tmp/json.jar br.com.jrnischjr.brasileiraopredictor.MotorPalpitesTestKt
 
