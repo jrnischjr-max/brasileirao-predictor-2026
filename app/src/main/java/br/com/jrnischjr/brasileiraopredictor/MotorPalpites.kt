@@ -24,8 +24,55 @@ data class AnalisePalpite(
     val probEmpateExata: Double,
     val probForaExata: Double,
     val golsEsperadosCasa: Double,
-    val golsEsperadosFora: Double
+    val golsEsperadosFora: Double,
+    // Ajustes de desfalque aplicados neste palpite (vazio = nenhum).
+    val ajustesDesfalques: List<String> = emptyList()
 )
+
+// Camada de desfalques confirmados (17/12/2026): desconto de forca em
+// pontos de Elo aplicado somente dentro da janela da ausencia.
+// Caso inicial: Jorginho (Flamengo), suspensao de 4 meses da Conmebol
+// decidida em 16/12/2026, retorno previsto em 15/04/2027; cabe recurso
+// da defesa e da WADA, entao a janela e atualizavel editando este caso.
+data class DesfalqueConfirmado(
+    val jogador: String,
+    val clube: String,
+    val motivo: String,
+    val inicio: String,
+    val retornoPrevisto: String,
+    val descontoElo: Double,
+    val fonte: String
+) {
+    fun ativoEm(dataJogo: String): Boolean {
+        val data = dataJogo.take(10)
+        return data.isNotBlank() && data >= inicio && data < retornoPrevisto
+    }
+
+    fun descricao(): String =
+        "Desfalque: $jogador ($clube) fora - $motivo, retorno previsto " +
+            retornoPrevisto.split("-").reversed().joinToString("/") +
+            " (-${descontoElo.toInt()} Elo)"
+}
+
+object Desfalques {
+    val casos: List<DesfalqueConfirmado> = listOf(
+        DesfalqueConfirmado(
+            jogador = "Jorginho",
+            clube = "Flamengo",
+            motivo = "suspensao Conmebol",
+            inicio = "2026-12-16",
+            retornoPrevisto = "2027-04-15",
+            descontoElo = 35.0,
+            fonte = "Conmebol 16/12/2026 via UOL; recurso possivel"
+        )
+    )
+
+    fun ativos(clube: String, dataJogo: String): List<DesfalqueConfirmado> =
+        casos.filter { it.clube.equals(clube, true) && it.ativoEm(dataJogo) }
+
+    fun descontoElo(clube: String, dataJogo: String): Double =
+        ativos(clube, dataJogo).sumOf { it.descontoElo }
+}
 
 object MotorPalpites {
 
@@ -382,7 +429,11 @@ object MotorPalpites {
 
         val ratingCasa = ratings[nomeCasa.lowercase()] ?: 1500.0
         val ratingFora = ratings[nomeFora.lowercase()] ?: 1500.0
-        val diferenca = ratingCasa + vantagemMandante - ratingFora
+        // Desfalques confirmados descontam forca so na janela da ausencia.
+        val descontoCasa = Desfalques.descontoElo(nomeCasa, dataAlvo)
+        val descontoFora = Desfalques.descontoElo(nomeFora, dataAlvo)
+        val diferenca = (ratingCasa - descontoCasa) + vantagemMandante -
+            (ratingFora - descontoFora)
         val esperadoCasa = 1.0 / (1.0 + exp(-kotlin.math.ln(10.0) * diferenca / 400.0))
         val taxaEmpate = (empates + 5.4) / (total + 20.0)
         val chanceDecisivaCasa = ((esperadoCasa - taxaEmpate / 2.0) / (1.0 - taxaEmpate))
@@ -663,7 +714,9 @@ object MotorPalpites {
             probEmpateExata = probEmpateExata,
             probForaExata = probForaExata,
             golsEsperadosCasa = esperadoCasa,
-            golsEsperadosFora = esperadoFora
+            golsEsperadosFora = esperadoFora,
+            ajustesDesfalques = (Desfalques.ativos(nomeCasa, dataAlvo) +
+                Desfalques.ativos(nomeFora, dataAlvo)).map { it.descricao() }
         )
     }
 }

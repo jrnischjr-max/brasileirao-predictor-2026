@@ -790,6 +790,15 @@ Row(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            analise.ajustesDesfalques.forEach { ajuste ->
+                                Text(
+                                    "⚠️ $ajuste",
+                                    color = Color(0xFFFFB347),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+
                             Text(
                                 "🎯 PLACAR ESTIMADO: ${analise.placarCasa} x ${analise.placarFora}",
                                 color = Color.White,

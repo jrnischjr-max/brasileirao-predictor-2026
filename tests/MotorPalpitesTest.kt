@@ -140,5 +140,53 @@ fun main() {
     ok(analise2.probCasaExata == analise.probCasaExata && analise2.placarCasa == analise.placarCasa,
         "motor deterministico para a mesma entrada")
 
+
+    // --- Desfalques confirmados: Jorginho (Flamengo) ate 15/04/2027 ---
+    val histFla = historico().map {
+        val nome = it.getJSONObject("mandante").getString("nome")
+        val nomeFora = it.getJSONObject("visitante").getString("nome")
+        jogo(
+            if (nome == "Forte") "Flamengo" else nome,
+            if (nomeFora == "Forte") "Flamengo" else nomeFora,
+            it.getJSONObject("placar").getInt("mandante"),
+            it.getJSONObject("placar").getInt("visitante"),
+            it.getString("data")
+        )
+    }
+    ok(Desfalques.ativos("Flamengo", "2027-02-01").any { it.jogador == "Jorginho" },
+        "Jorginho ativo em fev/2027")
+    ok(Desfalques.ativos("Flamengo", "2027-04-14").isNotEmpty(),
+        "desfalque vale ate a vespera do retorno")
+    ok(Desfalques.ativos("Flamengo", "2027-04-15").isEmpty(),
+        "desconto some no retorno previsto 15/04/2027")
+    ok(Desfalques.ativos("Flamengo", "2027-05-01").isEmpty(),
+        "desconto nao volta depois da janela")
+    ok(Desfalques.descontoElo("Fraco", "2027-02-01") == 0.0,
+        "clube sem desfalque nao recebe desconto")
+
+    // Mesmo confronto, com e sem janela: probabilidade menor com desfalque.
+    val comDesfalque = MotorPalpites.probabilidadesEloHistorico(
+        alvo("Flamengo", "Fraco", "2027-02-01"), histFla)!!
+    val semDesfalque = MotorPalpites.probabilidadesEloHistorico(
+        alvo("Flamengo", "Fraco", "2027-05-01"), histFla)!!
+    ok(comDesfalque.casa < semDesfalque.casa,
+        "Flamengo sem Jorginho tem probabilidade menor (${comDesfalque.casa} < ${semDesfalque.casa})")
+    perto(comDesfalque.casa + comDesfalque.empate + comDesfalque.fora, 100.0, 0.001,
+        "com desfalque soma 100")
+    perto(semDesfalque.casa + semDesfalque.empate + semDesfalque.fora, 100.0, 0.001,
+        "sem desfalque soma 100")
+
+    // Analise identifica o ajuste; depois da janela, nenhum ajuste.
+    val analiseFla = MotorPalpites.analisarHistorico(alvo("Flamengo", "Fraco", "2027-02-01"), histFla)!!
+    ok(analiseFla.ajustesDesfalques.any { it.contains("Jorginho") },
+        "analise mostra o ajuste do Jorginho")
+    ok(analiseFla.probCasa + analiseFla.probEmpate + analiseFla.probFora == 100,
+        "analise com desfalque soma 100")
+    val analiseDepois = MotorPalpites.analisarHistorico(alvo("Flamengo", "Fraco", "2027-05-01"), histFla)!!
+    ok(analiseDepois.ajustesDesfalques.isEmpty(),
+        "depois do retorno nao ha ajuste na analise")
+    ok(analiseDepois.probCasaExata > analiseFla.probCasaExata,
+        "probabilidade volta a subir apos o retorno")
+
     println("MotorPalpitesTest: $verificacoes verificacoes OK")
 }
