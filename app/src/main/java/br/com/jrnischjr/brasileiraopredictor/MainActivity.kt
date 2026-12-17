@@ -803,6 +803,7 @@ fun TelaPrincipal(
     // temporada existe no contrato, mas ainda não tem jogos publicados.
     var temporadaSemJogos by remember { mutableStateOf(false) }
     var verificandoAtualizacao by remember { mutableStateOf(false) }
+    var configuracoesAberto by remember { mutableStateOf(false) } // Fase 2 clean
     var mensagemAtualizacao by remember { mutableStateOf("") }
 
     val jogos = remember {
@@ -1052,13 +1053,19 @@ fun TelaPrincipal(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                }
-                TextButton(onClick = onSair) {
+                    // Fase 2 clean: status de dados único no topo, derivado
+                    // da busca real de jogos. Ausência nunca vira ✅.
                     Text(
-                        "SAIR / TROCAR",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        when {
+                            carregandoJogos -> "Buscando dados ⚠️"
+                            erroJogos.isNotEmpty() -> "Erro ao buscar dados ⛔"
+                            temporadaSemJogos -> "Temporada sem jogos publicados"
+                            ultimaAtualizacaoJogos != null ->
+                                "Dados atualizados ✅ • $ultimaAtualizacaoJogos"
+                            else -> "Buscando dados ⚠️"
+                        },
+                        color = Color.LightGray,
+                        fontSize = 11.sp
                     )
                 }
             }
@@ -1075,24 +1082,6 @@ fun TelaPrincipal(
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
-
-                    Button(
-                        onClick = { verificarAtualizacaoApp() },
-                        enabled = !verificandoAtualizacao,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (verificandoAtualizacao) "VERIFICANDO ATUALIZAÇÃO..." else "PROCURAR ATUALIZAÇÃO")
-                    }
-                    if (mensagemAtualizacao.isNotBlank()) {
-                        Text(
-                            mensagemAtualizacao,
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1111,40 +1100,6 @@ fun TelaPrincipal(
                                 fontSize = 25.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = corCartao)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                if (emailGoogleVinculado) "CONTA GOOGLE VINCULADA ✅" else "PROTEJA SEU ACESSO",
-                                color = corDestaque,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                if (emailGoogleVinculado)
-                                    "Sua conta Google está conectada ao mesmo perfil e histórico."
-                                else
-                                    "Vincule o Google à sua conta atual para facilitar os próximos acessos sem perder seus palpites.",
-                                color = Color.White,
-                                fontSize = 13.sp
-                            )
-                            if (!emailGoogleVinculado) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Button(onClick = onVincularGoogle) {
-                                    Text("VINCULAR CONTA GOOGLE")
-                                }
-                            }
-                            if (mensagemGoogle.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(mensagemGoogle, color = Color.White, fontSize = 12.sp)
-                            }
                         }
                     }
 
@@ -1300,6 +1255,78 @@ fun TelaPrincipal(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    // Fase 2 clean: administrativo recolhido em Configurações.
+                    OutlinedButton(
+                        onClick = { configuracoesAberto = !configuracoesAberto },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (configuracoesAberto) "⚙️ Configurações ▴" else "⚙️ Configurações ▾")
+                    }
+
+                    if (configuracoesAberto) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = { verificarAtualizacaoApp() },
+                        enabled = !verificandoAtualizacao,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (verificandoAtualizacao) "VERIFICANDO ATUALIZAÇÃO..." else "PROCURAR ATUALIZAÇÃO")
+                    }
+                    if (mensagemAtualizacao.isNotBlank()) {
+                        Text(
+                            mensagemAtualizacao,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = corCartao)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                if (emailGoogleVinculado) "CONTA GOOGLE VINCULADA ✅" else "PROTEJA SEU ACESSO",
+                                color = corDestaque,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                if (emailGoogleVinculado)
+                                    "Sua conta Google está conectada ao mesmo perfil e histórico."
+                                else
+                                    "Vincule o Google à sua conta atual para facilitar os próximos acessos sem perder seus palpites.",
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                            if (!emailGoogleVinculado) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(onClick = onVincularGoogle) {
+                                    Text("VINCULAR CONTA GOOGLE")
+                                }
+                            }
+                            if (mensagemGoogle.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(mensagemGoogle, color = Color.White, fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = onSair,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("SAIR / TROCAR DE CONTA")
+                        }
+                    }
                 }
 
                 "Jogos" -> {
@@ -1319,23 +1346,6 @@ fun TelaPrincipal(
 )
 
 Spacer(modifier = Modifier.height(5.dp))
-
-Row(
-    verticalAlignment = Alignment.CenterVertically
-) {
-    Text(
-        "🔄 Última atualização: ",
-        color = Color.LightGray,
-        fontSize = 11.sp
-    )
-
-    Text(
-        ultimaAtualizacaoJogos ?: "Aguardando dados...",
-        color = corDestaque,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold
-    )
-}
 
 Spacer(modifier = Modifier.height(15.dp))
 

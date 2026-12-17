@@ -48,6 +48,7 @@ fun TelaPalpites(
     // temporada existe no contrato, mas ainda não tem jogos publicados.
     // Estado vazio legítimo — nunca erro, nunca dados de outra temporada.
     var temporadaSemJogos by remember { mutableStateOf(false) }
+    var comoFuncionaAberto by remember { mutableStateOf(false) } // Fase 2 clean
 
     fun carregarHistorico() {
         if (uid.isBlank()) {
@@ -341,12 +342,15 @@ fun TelaPalpites(
             colors = CardDefaults.cardColors(containerColor = corCartao)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    "COMO FUNCIONA",
-                    color = corDestaque,
-                    fontWeight = FontWeight.Bold
-                )
+                TextButton(onClick = { comoFuncionaAberto = !comoFuncionaAberto }) {
+                    Text(
+                        if (comoFuncionaAberto) "COMO FUNCIONA ▴" else "COMO FUNCIONA ▾",
+                        color = corDestaque,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
+                if (comoFuncionaAberto) {
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
@@ -362,6 +366,7 @@ fun TelaPalpites(
                     color = Color.LightGray,
                     fontSize = 11.sp
                 )
+                }
             }
         }
 
@@ -507,6 +512,7 @@ fun TelaPalpites(
                     var golsUsuarioCasa by remember(idJogo, registroDoJogo?.optInt("usuarioPlacarCasa", -1)) {
                         mutableStateOf(registroDoJogo?.optInt("usuarioPlacarCasa", -1)?.takeIf { it >= 0 }?.toString().orEmpty())
                     }
+                    var expandido by remember(idJogo) { mutableStateOf(false) } // Fase 2 clean
                     var golsUsuarioFora by remember(idJogo, registroDoJogo?.optInt("usuarioPlacarFora", -1)) {
                         mutableStateOf(registroDoJogo?.optInt("usuarioPlacarFora", -1)?.takeIf { it >= 0 }?.toString().orEmpty())
                     }
@@ -564,7 +570,7 @@ Row(
                 fontSize = 13.sp
             )
 
-            Text(
+            if (expandido) Text(
                 "Forma: ${analise.formaCasa}",
                 color = corDestaque,
                 fontSize = 10.sp
@@ -592,7 +598,7 @@ Row(
                 fontSize = 13.sp
             )
 
-            Text(
+            if (expandido) Text(
                 "Forma: ${analise.formaFora}",
                 color = corDestaque,
                 fontSize = 10.sp
@@ -610,6 +616,33 @@ Row(
 }
 
 
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Fase 2 clean: resumo de relance; análise completa no toque.
+                            val maiorProbabilidade = maxOf(
+                                analise.probCasa, analise.probEmpate, analise.probFora
+                            )
+                            val favorito = when (maiorProbabilidade) {
+                                analise.probCasa -> mandante
+                                analise.probFora -> visitante
+                                else -> "Empate"
+                            }
+                            Text(
+                                "🎯 ${analise.placarCasa} x ${analise.placarFora} • $favorito $maiorProbabilidade%",
+                                color = Color.White,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 15.sp
+                            )
+                            TextButton(onClick = { expandido = !expandido }) {
+                                Text(
+                                    if (expandido) "Ocultar análise ▴" else "Ver análise ▾",
+                                    color = corDestaque,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            if (expandido) {
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
@@ -823,6 +856,7 @@ Row(
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
                             }
                         }
                     }
