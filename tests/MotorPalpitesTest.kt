@@ -1,0 +1,144 @@
+package br.com.jrnischjr.brasileiraopredictor
+
+import org.json.JSONObject
+import kotlin.math.abs
+
+// Testes do motor de palpites (Fase 1 do plano Profeta).
+// main() simples, sem JUnit: falha = excecao = exit != 0 barra a CI.
+// O teste observa o motor; nao calibra parametro nenhum.
+
+private var verificacoes = 0
+
+private fun ok(condicao: Boolean, mensagem: String) {
+    verificacoes++
+    if (!condicao) throw AssertionError("FALHOU: $mensagem")
+}
+
+private fun perto(valor: Double, esperado: Double, tolerancia: Double, mensagem: String) {
+    ok(abs(valor - esperado) <= tolerancia, "$mensagem (valor=$valor esperado=$esperado)")
+}
+
+private fun jogo(
+    casa: String,
+    fora: String,
+    golsCasa: Int,
+    golsFora: Int,
+    data: String,
+    situacao: String = "FINISHED"
+): JSONObject = JSONObject()
+    .put("mandante", JSONObject().put("nome", casa))
+    .put("visitante", JSONObject().put("nome", fora))
+    .put("placar", JSONObject().put("mandante", golsCasa).put("visitante", golsFora))
+    .put("situacao", situacao)
+    .put("data", data)
+
+private fun alvo(casa: String, fora: String, data: String): JSONObject = JSONObject()
+    .put("mandante", JSONObject().put("nome", casa))
+    .put("visitante", JSONObject().put("nome", fora))
+    .put("data", data)
+
+// Historico deterministico: Forte vence quase tudo, Fraco perde quase tudo,
+// Medio fica no meio. Datas crescentes em 2026, alvo em 2027.
+private fun historico(): List<JSONObject> {
+    val jogos = mutableListOf<JSONObject>()
+    var dia = 1
+    fun data(): String = "2026-03-%02d".format(dia++)
+    repeat(6) { jogos += jogo("Forte", "Fraco", 3, 0, data()) }
+    repeat(6) { jogos += jogo("Fraco", "Forte", 0, 2, data()) }
+    repeat(4) { jogos += jogo("Forte", "Medio", 2, 1, data()) }
+    repeat(4) { jogos += jogo("Medio", "Fraco", 2, 0, data()) }
+    repeat(4) { jogos += jogo("Medio", "Medio B", 1, 1, data()) }
+    return jogos
+}
+
+fun main() {
+    // --- Dixon-Coles / Poisson ---
+    val dc = MotorPalpites.probabilidadesDixonColes(1.35, 1.10, -0.10)
+    perto(dc.casa + dc.empate + dc.fora, 100.0, 0.001, "Dixon-Coles soma 100")
+    ok(dc.casa > dc.fora, "media maior em casa da probabilidade maior ao mandante")
+    ok(dc.empate in 15.0..40.0, "empate Dixon-Coles em faixa plausivel (${dc.empate})")
+
+    val dcRhoZero = MotorPalpites.probabilidadesDixonColes(1.35, 1.10, 0.0)
+    ok(dc.empate > dcRhoZero.empate, "rho negativo aumenta o empate (placares baixos)")
+
+    val dcIguais = MotorPalpites.probabilidadesDixonColes(1.20, 1.20, -0.10)
+    perto(dcIguais.casa, dcIguais.fora, 0.001, "medias iguais dao probabilidades iguais")
+
+    // --- Fator mandante (experimento) ---
+    val semFator = MotorPalpites.probabilidadesComFatorMandante(1.35, 1.10, 1.0)
+    val comFator = MotorPalpites.probabilidadesComFatorMandante(1.35, 1.10, 1.25)
+    perto(comFator.casa + comFator.empate + comFator.fora, 100.0, 0.001, "fator mandante soma 100")
+    ok(comFator.casa > semFator.casa, "fator mandante > 1 aumenta a chance do mandante")
+    ok(comFator.fora < semFator.fora, "fator mandante > 1 reduz a chance do visitante")
+
+    // --- Elo historico ---
+    val hist = historico()
+    val eloForte = MotorPalpites.probabilidadesEloHistorico(alvo("Forte", "Fraco", "2027-01-27"), hist)
+    ok(eloForte != null, "Elo com historico retorna probabilidades")
+    perto(eloForte!!.casa + eloForte.empate + eloForte.fora, 100.0, 0.001, "Elo soma 100")
+    ok(eloForte.casa > eloForte.fora, "time mais forte tem probabilidade maior")
+    ok(eloForte.casa > 50.0, "Forte em casa contra Fraco passa de 50% (${eloForte.casa})")
+    ok(eloForte.empate in 5.0..40.0, "empate Elo em faixa plausivel (${eloForte.empate})")
+
+    val eloInvertido = MotorPalpites.probabilidadesEloHistorico(alvo("Fraco", "Forte", "2027-01-27"), hist)!!
+    ok(eloInvertido.fora > eloInvertido.casa, "invertendo o mando, o Forte continua favorito fora")
+    ok(eloForte.casa > eloInvertido.fora, "mando de campo ajuda: Forte em casa > Forte fora")
+
+    // Amostra vazia / invalida: nao quebra nem inventa confianca
+    ok(MotorPalpites.probabilidadesEloHistorico(alvo("Forte", "Fraco", "2027-01-27"), emptyList()) == null,
+        "sem historico, Elo retorna null")
+    ok(MotorPalpites.probabilidadesEloHistorico(alvo("Forte", "Fraco", ""), hist) == null,
+        "sem data-alvo, Elo retorna null")
+    ok(MotorPalpites.probabilidadesEloHistorico(alvo("", "Fraco", "2027-01-27"), hist) == null,
+        "sem nome do mandante, Elo retorna null")
+
+    // Time recem-promovido, sem historico na base: entra no rating padrao,
+    // sem probabilidade extrema inventada.
+    val eloPromovido = MotorPalpites.probabilidadesEloHistorico(alvo("Promovido", "Medio", "2027-01-27"), hist)!!
+    perto(eloPromovido.casa + eloPromovido.empate + eloPromovido.fora, 100.0, 0.001, "promovido soma 100")
+    ok(eloPromovido.casa in 20.0..75.0, "promovido sem historico nao ganha confianca extrema (${eloPromovido.casa})")
+
+    // Sem vazamento do futuro: jogo depois da data-alvo nao muda a probabilidade
+    val comFuturo = hist + jogo("Fraco", "Forte", 5, 0, "2027-06-01")
+    val eloComFuturo = MotorPalpites.probabilidadesEloHistorico(alvo("Forte", "Fraco", "2027-01-27"), comFuturo)!!
+    perto(eloComFuturo.casa, eloForte.casa, 0.0001, "resultado futuro nao vaza para o palpite")
+
+    // Jogo do mesmo dia tambem fica fora (pode ter acontecido depois)
+    val comMesmoDia = hist + jogo("Fraco", "Forte", 5, 0, "2027-01-27")
+    val eloMesmoDia = MotorPalpites.probabilidadesEloHistorico(alvo("Forte", "Fraco", "2027-01-27"), comMesmoDia)!!
+    perto(eloMesmoDia.casa, eloForte.casa, 0.0001, "jogo do mesmo dia nao entra na base")
+
+    // Jogo nao finalizado e jogo sem placar sao ignorados
+    val comRuido = hist +
+        jogo("Fraco", "Forte", 5, 0, "2026-04-01", situacao = "SCHEDULED") +
+        JSONObject()
+            .put("mandante", JSONObject().put("nome", "Fraco"))
+            .put("visitante", JSONObject().put("nome", "Forte"))
+            .put("situacao", "FINISHED")
+            .put("data", "2026-04-02")
+    val eloRuido = MotorPalpites.probabilidadesEloHistorico(alvo("Forte", "Fraco", "2027-01-27"), comRuido)!!
+    perto(eloRuido.casa, eloForte.casa, 0.0001, "jogo agendado/sem placar nao altera o Elo")
+
+    // --- Analise completa ---
+    val analise = MotorPalpites.analisarHistorico(alvo("Forte", "Fraco", "2027-01-27"), hist)
+    ok(analise != null, "analise completa retorna resultado")
+    ok(analise!!.probCasa + analise.probEmpate + analise.probFora == 100, "probabilidades exibidas somam 100")
+    ok(analise.probCasa > analise.probFora, "analise aponta o Forte favorito")
+    ok(analise.placarCasa > analise.placarFora, "placar previsto coerente com o resultado apontado")
+    ok(analise.golsEsperadosCasa in 0.15..3.8, "gols esperados casa dentro do teto do motor")
+    ok(analise.golsEsperadosFora in 0.15..3.8, "gols esperados fora dentro do teto do motor")
+    ok(analise.formaCasa.isNotBlank() && analise.formaFora.isNotBlank(), "forma recente preenchida")
+    perto(analise.probCasaExata, eloForte.casa, 0.0001, "probabilidade oficial da analise e a do Elo")
+
+    ok(MotorPalpites.analisarHistorico(alvo("Forte", "Fraco", "2027-01-27"), emptyList()) == null,
+        "analise sem historico retorna null, nao inventa palpite")
+    ok(MotorPalpites.analisarHistorico(alvo("Forte", "Fraco", ""), hist) == null,
+        "analise sem data retorna null")
+
+    // Determinismo: mesma entrada, mesmo palpite
+    val analise2 = MotorPalpites.analisarHistorico(alvo("Forte", "Fraco", "2027-01-27"), hist)!!
+    ok(analise2.probCasaExata == analise.probCasaExata && analise2.placarCasa == analise.placarCasa,
+        "motor deterministico para a mesma entrada")
+
+    println("MotorPalpitesTest: $verificacoes verificacoes OK")
+}
