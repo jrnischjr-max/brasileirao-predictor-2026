@@ -353,12 +353,15 @@ fun TelaPalpites(
                 if (todosAvaliados) {
                     // Regra oficial do ranking: placar exato 3 pontos,
                     // acertar o resultado (1X2) 1 ponto.
-                    val pontos = palpitesDoUsuario.sumOf { registro ->
-                        when {
+                    // Tipo explícito: sem ele, os literais do when deixam
+                    // o sumOf ambíguo entre Int e Long (run #27).
+                    val pontos: Int = palpitesDoUsuario.sumOf { registro: JSONObject ->
+                        val pontosRegistro: Int = when {
                             registro.optBoolean("usuarioAcertouPlacar") -> 3
                             registro.optBoolean("usuarioAcertouResultado") -> 1
                             else -> 0
                         }
+                        pontosRegistro
                     }
                     NotificacoesMarco.rodadaEncerrada(
                         context, EditionConfig.SEASON, rodadaEncerrada,
