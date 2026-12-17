@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -776,6 +777,70 @@ fun PredictorApp() {
 
 
    
+// Fase 3: identidade do time do coração. Cor do clube entra como
+// moldura/destaque sobre fundo escuro; texto continua claro (contraste).
+private fun corFundoDoClube(clube: String): Color = when (clube) {
+    "Flamengo", "Vasco", "Corinthians", "Santos", "Atlético-MG", "Botafogo" -> Color(0xFF101010)
+    "Palmeiras", "Juventude", "Coritiba" -> Color(0xFF071C12)
+    "São Paulo", "Fluminense", "Athletico-PR", "Vitória" -> Color(0xFF19090C)
+    "Grêmio", "Cruzeiro", "Bahia", "Fortaleza" -> Color(0xFF081629)
+    "Internacional", "Vila Nova", "Red Bull Bragantino" -> Color(0xFF1B0808)
+    "Novorizontino", "Mirassol" -> Color(0xFF171204)
+    else -> Color(0xFF101820)
+}
+
+private fun corCartaoDoClube(clube: String): Color = when (clube) {
+    "Flamengo" -> Color(0xFF281017)
+    "Palmeiras" -> Color(0xFF123D29)
+    "Corinthians", "Vasco", "Santos", "Botafogo", "Atlético-MG" -> Color(0xFF292929)
+    "São Paulo" -> Color(0xFF42121A)
+    "Grêmio", "Cruzeiro" -> Color(0xFF15385C)
+    "Internacional" -> Color(0xFF491515)
+    "Fluminense" -> Color(0xFF4A1425)
+    "Bahia", "Fortaleza" -> Color(0xFF163D65)
+    "Athletico-PR", "Vitória", "Red Bull Bragantino" -> Color(0xFF3D1216)
+    "Vila Nova" -> Color(0xFF42120E)
+    "Juventude", "Coritiba" -> Color(0xFF0F3320)
+    "Novorizontino", "Mirassol" -> Color(0xFF38300F)
+    else -> Color(0xFF263746)
+}
+
+private fun corDestaqueDoClube(clube: String): Color = when (clube) {
+    "Flamengo", "Internacional", "São Paulo" -> Color(0xFFFF354D)
+    "Palmeiras", "Juventude", "Coritiba" -> Color(0xFF4ADE80)
+    "Corinthians", "Vasco", "Santos", "Atlético-MG", "Botafogo" -> Color(0xFFFFD54F)
+    "Grêmio", "Cruzeiro", "Bahia", "Fortaleza" -> Color(0xFF55B8FF)
+    "Fluminense" -> Color(0xFFE65B83)
+    "Athletico-PR", "Vila Nova", "Vitória", "Red Bull Bragantino" -> Color(0xFFFF5252)
+    "Novorizontino", "Mirassol" -> Color(0xFFFFE082)
+    else -> Color(0xFFFFD54F)
+}
+
+// Cor fiel do clube para a moldura; sem escolha, dourado padrão.
+private fun corMolduraDoClube(clube: String): Color = when (clube) {
+    "Flamengo" -> Color(0xFFC8102E)
+    "Palmeiras" -> Color(0xFF1E9E57)
+    "Corinthians", "Atlético-MG", "Botafogo" -> Color(0xFF9E9E9E)
+    "São Paulo" -> Color(0xFFD32F2F)
+    "Santos" -> Color(0xFFF5F5F5)
+    "Vasco" -> Color(0xFFBDBDBD)
+    "Fluminense" -> Color(0xFFAD1457)
+    "Fortaleza" -> Color(0xFF1E88E5)
+    "Grêmio" -> Color(0xFF1E88E5)
+    "Vila Nova" -> Color(0xFFDA291C)
+    "Cruzeiro" -> Color(0xFF1976D2)
+    "Bahia" -> Color(0xFF1E88E5)
+    "Athletico-PR" -> Color(0xFFD00027)
+    "Juventude" -> Color(0xFF2EAB66)
+    "Coritiba" -> Color(0xFF2EAB66)
+    "Novorizontino" -> Color(0xFFF9A825)
+    "Vitória" -> Color(0xFFC62828)
+    "Red Bull Bragantino" -> Color(0xFFD32F2F)
+    "Mirassol" -> Color(0xFFF9A825)
+    "Internacional" -> Color(0xFFC62828)
+    else -> Color(0xFFFFD54F)
+}
+
 @Composable
 fun TelaPrincipal(
     nome: String,
@@ -804,6 +869,27 @@ fun TelaPrincipal(
     var temporadaSemJogos by remember { mutableStateOf(false) }
     var verificandoAtualizacao by remember { mutableStateOf(false) }
     var configuracoesAberto by remember { mutableStateOf(false) } // Fase 2 clean
+    // Fase 3: time do coração escolhido no aparelho. null = nunca
+    // escolheu aqui (vale o time do perfil); "" = padrão dourado.
+    val preferenciasTema = remember {
+        context.getSharedPreferences("predictor_prefs", Context.MODE_PRIVATE)
+    }
+    var timeCoracao by remember {
+        mutableStateOf<String?>(
+            if (preferenciasTema.contains("time_coracao"))
+                preferenciasTema.getString("time_coracao", "") ?: ""
+            else null
+        )
+    }
+    var menuTimeCoracaoAberto by remember { mutableStateOf(false) }
+    val timeTema = timeCoracao ?: time
+    val clubesTema = listOf(
+        "Flamengo", "Palmeiras", "Corinthians", "São Paulo", "Santos",
+        "Vasco", "Fluminense", "Fortaleza", "Grêmio", "Vila Nova",
+        "Atlético-MG", "Cruzeiro", "Bahia", "Athletico-PR", "Juventude",
+        "Coritiba", "Novorizontino", "Vitória", "Red Bull Bragantino",
+        "Mirassol"
+    )
     var mensagemAtualizacao by remember { mutableStateOf("") }
 
     val jogos = remember {
@@ -847,35 +933,12 @@ fun TelaPrincipal(
         }
     }
 
-    val corFundo = when (time) {
-        "Flamengo", "Vasco", "Corinthians", "Santos" -> Color(0xFF101010)
-        "Palmeiras" -> Color(0xFF071C12)
-        "São Paulo", "Fluminense" -> Color(0xFF19090C)
-        "Grêmio", "Cruzeiro", "Bahia" -> Color(0xFF081629)
-        "Internacional" -> Color(0xFF1B0808)
-        else -> Color(0xFF101820)
-    }
+    val corFundo = corFundoDoClube(timeTema)
 
-    val corCartao = when (time) {
-        "Flamengo" -> Color(0xFF281017)
-        "Palmeiras" -> Color(0xFF123D29)
-        "Corinthians", "Vasco", "Santos", "Botafogo" -> Color(0xFF292929)
-        "São Paulo" -> Color(0xFF42121A)
-        "Grêmio", "Cruzeiro" -> Color(0xFF15385C)
-        "Internacional" -> Color(0xFF491515)
-        "Fluminense" -> Color(0xFF4A1425)
-        "Bahia" -> Color(0xFF163D65)
-        else -> Color(0xFF263746)
-    }
+    val corCartao = corCartaoDoClube(timeTema)
 
-    val corDestaque = when (time) {
-        "Flamengo", "Internacional", "São Paulo" -> Color(0xFFFF354D)
-        "Palmeiras" -> Color(0xFF4ADE80)
-        "Corinthians", "Vasco", "Santos" -> Color(0xFFFFD54F)
-        "Grêmio", "Cruzeiro", "Bahia" -> Color(0xFF55B8FF)
-        "Fluminense" -> Color(0xFFE65B83)
-        else -> Color(0xFFFFD54F)
-    }
+    val corDestaque = corDestaqueDoClube(timeTema)
+    val corMoldura = corMolduraDoClube(timeTema)
 
     val abas = listOf("Início", "Jogos", "Tabela", "Palpites")
 
@@ -1019,10 +1082,68 @@ fun TelaPrincipal(
             }
         }
     }
+    // Fase 3: contador de rodada pronto-mas-oculto. Só aparece com
+    // data real de jogo futuro/hoje na base da edição; sem tabela
+    // importada fica oculto — nunca estimar data de jogo.
+    val textoContadorRodada: String? = run {
+        val formato = java.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US
+        ).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        val fuso = java.util.TimeZone.getTimeZone("America/Sao_Paulo")
+        fun diaLocal(momento: java.util.Date): Long {
+            val cal = java.util.Calendar.getInstance(fuso)
+            cal.time = momento
+            cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            cal.set(java.util.Calendar.MINUTE, 0)
+            cal.set(java.util.Calendar.SECOND, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
+            return cal.timeInMillis / 86400000L
+        }
+        val hoje = diaLocal(java.util.Date())
+        val proximo = jogos.mapNotNull { jogo ->
+            val situacao = jogo.optString("situacao").uppercase()
+            if (situacao == "FINISHED" || situacao == "FINALIZADO" ||
+                situacao == "AWARDED") return@mapNotNull null
+            val dataBruta = jogo.optString("data", "")
+            if (dataBruta.length < 19) return@mapNotNull null
+            val data = try {
+                formato.parse(dataBruta.substring(0, 19))
+            } catch (_: Exception) { null } ?: return@mapNotNull null
+            val dias = diaLocal(data) - hoje
+            if (dias < 0) null else dias to jogo.optString("rodada")
+        }.minByOrNull { it.first }
+        when {
+            proximo == null -> null
+            proximo.first == 0L ->
+                if (proximo.second.isNotBlank()) "⚽ Rodada ${proximo.second} é hoje!"
+                else "⚽ Tem jogo hoje!"
+            proximo.first == 1L ->
+                if (proximo.second.isNotBlank()) "⏳ Falta 1 dia para a rodada ${proximo.second}"
+                else "⏳ Falta 1 dia para o próximo jogo"
+            else ->
+                if (proximo.second.isNotBlank())
+                    "⏳ Faltam ${proximo.first} dias para a rodada ${proximo.second}"
+                else "⏳ Faltam ${proximo.first} dias para o próximo jogo"
+        }
+    }
+
+    // Fase 3: tema do clube para botões/diálogos, texto claro sobre escuro.
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = corDestaque,
+            onPrimary = Color.Black,
+            background = corFundo,
+            onBackground = Color.White,
+            surface = corCartao,
+            onSurface = Color.White,
+            outline = corMoldura
+        )
+    ) {
     Column(
     modifier = Modifier
         .fillMaxSize()
         .background(corFundo)
+        .border(3.dp, corMoldura) // Fase 3: moldura do time do coração
         .navigationBarsPadding()
 ) {
     
@@ -1067,6 +1188,15 @@ fun TelaPrincipal(
                         color = Color.LightGray,
                         fontSize = 11.sp
                     )
+                    // Fase 3: contador só com data real (oculto sem tabela).
+                    if (textoContadorRodada != null) {
+                        Text(
+                            textoContadorRodada,
+                            color = corDestaque,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -1095,7 +1225,8 @@ fun TelaPrincipal(
                                 color = Color.LightGray
                             )
                             Text(
-                                "⚽ $time",
+                                if (timeTema.isBlank()) "✨ Padrão dourado"
+                                else "⚽ $timeTema",
                                 color = corDestaque,
                                 fontSize = 25.sp,
                                 fontWeight = FontWeight.Bold
@@ -1268,6 +1399,103 @@ fun TelaPrincipal(
 
                     if (configuracoesAberto) {
                         Spacer(modifier = Modifier.height(12.dp))
+                    // Fase 3: escolha do time do coração (tema na hora).
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = corCartao)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                "❤️ TIME DO CORAÇÃO",
+                                color = corDestaque,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                if (timeTema.isBlank())
+                                    "Tema atual: padrão dourado. Escolha seu time e o app veste as cores dele."
+                                else
+                                    "Tema atual: $timeTema. Troque quando quiser, muda na hora.",
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = { menuTimeCoracaoAberto = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("ESCOLHER TIME DO CORAÇÃO")
+                            }
+                        }
+                    }
+                    if (menuTimeCoracaoAberto) {
+                        AlertDialog(
+                            onDismissRequest = { menuTimeCoracaoAberto = false },
+                            title = { Text("Time do coração ❤️") },
+                            text = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 460.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            timeCoracao = ""
+                                            preferenciasTema.edit()
+                                                .putString("time_coracao", "")
+                                                .apply()
+                                            menuTimeCoracaoAberto = false
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "✨ Padrão dourado (sem time)",
+                                            modifier = Modifier.fillMaxWidth(),
+                                            textAlign = TextAlign.Start,
+                                            color = if (timeTema.isBlank())
+                                                corDestaque
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    clubesTema.forEach { clube ->
+                                        TextButton(
+                                            onClick = {
+                                                timeCoracao = clube
+                                                preferenciasTema.edit()
+                                                    .putString("time_coracao", clube)
+                                                    .apply()
+                                                menuTimeCoracaoAberto = false
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                "● ",
+                                                color = corMolduraDoClube(clube),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                clube,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Start,
+                                                color = if (timeTema == clube)
+                                                    corDestaque
+                                                else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = { menuTimeCoracaoAberto = false }
+                                ) {
+                                    Text("FECHAR")
+                                }
+                            }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = { verificarAtualizacaoApp() },
                         enabled = !verificandoAtualizacao,
@@ -1636,6 +1864,7 @@ Row(
                 }
             }
         }
+    }
     }
 }
 

@@ -1,6 +1,8 @@
 package br.com.jrnischjr.brasileiraopredictor
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -520,7 +522,13 @@ fun TelaPalpites(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 6.dp)
+                            // Fase 3: bordinha do tema no cartão expandido.
+                            .then(
+                                if (expandido) Modifier.border(
+                                    1.5.dp, corDestaque, RoundedCornerShape(12.dp)
+                                ) else Modifier
+                            ),
                         colors = CardDefaults.cardColors(
                             containerColor = corCartao
                         )
