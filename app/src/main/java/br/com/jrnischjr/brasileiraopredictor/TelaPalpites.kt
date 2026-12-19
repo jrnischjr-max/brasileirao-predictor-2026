@@ -822,6 +822,27 @@ Row(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            // Resumo do porquê (19/12/2026): gerado
+                            // dos dados da análise, sem texto fixo.
+                            Text(
+                                "POR QUE ESSE PALPITE?",
+                                color = corDestaque,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            ResumoPalpite.gerar(mandante, visitante, analise)
+                                .forEach { linha ->
+                                    Text(
+                                        "• $linha",
+                                        color = Color.LightGray,
+                                        fontSize = 11.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
                             analise.ajustesDesfalques.forEach { ajuste ->
                                 Text(
                                     "⚠️ $ajuste",

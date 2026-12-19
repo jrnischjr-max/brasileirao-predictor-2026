@@ -280,5 +280,61 @@ fun main() {
         vilaFlamengo.foraInt == 100,
         "previsao pronta Vila x Flamengo soma 100")
 
+    // Resumo "Por que esse palpite?" + forma do snapshot (19/12/2026).
+    // Ultimos 5 do Athletico no fim de 2026 (cronologico):
+    // D D V D E -> exibido do mais recente: E D V D D.
+    ok(ResumoPalpite.formaDeUltimosJogos(listOf(
+        1 to 3, 1 to 2, 4 to 2, 0 to 3, 1 to 1)) == "EDVDD",
+        "forma do snapshot Athletico vira EDVDD")
+    ok(ResumoPalpite.formaDeUltimosJogos(emptyList()) == "Sem histórico",
+        "forma vazia continua sem historico")
+
+    val analiseAthletico = AnalisePalpite(
+        probCasa = 41, probEmpate = 27, probFora = 32,
+        placarCasa = 2, placarFora = 1,
+        formaCasa = "EDVDD", formaFora = "VVEDV",
+        probCasaExata = 41.27, probEmpateExata = 26.64,
+        probForaExata = 32.10,
+        golsEsperadosCasa = 1.45, golsEsperadosFora = 1.88,
+        eloCasa = 1524.0, eloFora = 1510.0
+    )
+    val resumoAthletico = ResumoPalpite.gerar(
+        "Athletico Paranaense", "Santos", analiseAthletico)
+    ok(resumoAthletico.any { it.contains("1524") && it.contains("1510") },
+        "resumo cita o Elo dos dois times")
+    ok(resumoAthletico.any { it.contains("Mando de campo") },
+        "resumo cita o mando")
+    ok(resumoAthletico.any {
+        it.contains("1,45") && it.contains("1,88") &&
+            it.contains("2 x 1") },
+        "resumo liga gols esperados ao placar")
+    ok(resumoAthletico.any { it.contains("EDVDD") },
+        "resumo cita a forma recente")
+
+    // Vila Nova sem rating na base + Jorginho fora, palpite pronto
+    // (desfalque ainda nao descontado nas probs gravadas).
+    val analiseVila = AnalisePalpite(
+        probCasa = 17, probEmpate = 27, probFora = 56,
+        placarCasa = 1, placarFora = 2,
+        formaCasa = "Sem histórico", formaFora = "VVVVV",
+        probCasaExata = 16.56, probEmpateExata = 26.64,
+        probForaExata = 56.81,
+        golsEsperadosCasa = 0.92, golsEsperadosFora = 1.71,
+        ajustesDesfalques = listOf(
+            Desfalques.ativos("Flamengo", "2027-01-27")
+                .first().descricao()),
+        eloCasa = null, eloFora = 1713.0,
+        desfalquesJaDescontados = false
+    )
+    val resumoVila = ResumoPalpite.gerar(
+        "Vila Nova", "Flamengo", analiseVila)
+    ok(resumoVila.any {
+        it.contains("Vila Nova") && it.contains("1713") },
+        "resumo avisa time sem historico e cita Elo do Flamengo")
+    ok(resumoVila.any { it.contains("ainda não foi") },
+        "resumo avisa desfalque nao descontado no palpite pronto")
+    ok(analiseVila.ajustesDesfalques.first().contains("Jorginho"),
+        "desfalque do Jorginho ativo na estreia")
+
     println("MotorPalpitesTest: $verificacoes verificacoes OK")
 }

@@ -9,7 +9,11 @@ import kotlin.math.sqrt
 data class Probabilidades1X2(
     val casa: Double,
     val empate: Double,
-    val fora: Double
+    val fora: Double,
+    // Forca Elo de cada time antes do desconto de desfalque (null =
+    // fonte sem rating, ex.: previsao pronta sem snapshot lido).
+    val eloCasa: Double? = null,
+    val eloFora: Double? = null
 )
 
 // Conversao das probabilidades da previsao pronta (pipeline Python):
@@ -58,9 +62,87 @@ data class AnalisePalpite(
     val probForaExata: Double,
     val golsEsperadosCasa: Double,
     val golsEsperadosFora: Double,
-    // Ajustes de desfalque aplicados neste palpite (vazio = nenhum).
-    val ajustesDesfalques: List<String> = emptyList()
+    // Ajustes de desfalque deste palpite (vazio = nenhum).
+    val ajustesDesfalques: List<String> = emptyList(),
+    // Forca Elo (historico) de cada time; null = sem rating na fonte.
+    val eloCasa: Double? = null,
+    val eloFora: Double? = null,
+    // false na previsao pronta: o pipeline ainda nao desconta o
+    // desfalque nas probs gravadas (so o motor local desconta).
+    val desfalquesJaDescontados: Boolean = true
 )
+
+// Resumo "Por que esse palpite?" (pedido dele em 19/12/2026): linhas
+// geradas so dos dados da analise, sem texto fixo enganoso. O que a
+// fonte nao tem (Elo/forma) simplesmente nao entra.
+object ResumoPalpite {
+
+    private fun numero(valor: Double): String =
+        String.format(java.util.Locale("pt", "BR"), "%.2f", valor)
+
+    fun gerar(
+        nomeCasa: String,
+        nomeFora: String,
+        analise: AnalisePalpite
+    ): List<String> {
+        val linhas = mutableListOf<String>()
+        val eloCasa = analise.eloCasa
+        val eloFora = analise.eloFora
+        if (eloCasa != null && eloFora != null) {
+            val diferenca = (eloCasa - eloFora).roundToInt()
+            val leitura = when {
+                diferenca >= 25 -> "$nomeCasa chega mais forte no histórico"
+                diferenca <= -25 -> "$nomeFora chega mais forte no histórico"
+                else -> "forças bem parelhas no histórico"
+            }
+            linhas += "Força (Elo do histórico): $nomeCasa " +
+                "${eloCasa.roundToInt()} x ${eloFora.roundToInt()} " +
+                "$nomeFora - $leitura."
+        } else if (eloCasa == null && eloFora != null) {
+            linhas += "$nomeCasa não tem histórico na base do Profeta " +
+                "(entra na força padrão); $nomeFora tem Elo " +
+                "${eloFora.roundToInt()}."
+        } else if (eloCasa != null && eloFora == null) {
+            linhas += "$nomeFora não tem histórico na base do Profeta " +
+                "(entra na força padrão); $nomeCasa tem Elo " +
+                "${eloCasa.roundToInt()}."
+        }
+        linhas += "Mando de campo: jogando em casa, $nomeCasa recebe " +
+            "a vantagem de mando do modelo."
+        val formaCasa = analise.formaCasa
+        val formaFora = analise.formaFora
+        if (formaCasa != "Sem histórico" && formaFora != "Sem histórico") {
+            linhas += "Forma recente (últimos 5, do mais recente): " +
+                "$nomeCasa $formaCasa, $nomeFora $formaFora."
+        }
+        linhas += "Gols esperados: ${numero(analise.golsEsperadosCasa)} " +
+            "x ${numero(analise.golsEsperadosFora)} - por isso o placar " +
+            "mais provável é ${analise.placarCasa} x ${analise.placarFora}."
+        if (analise.ajustesDesfalques.isNotEmpty() &&
+            !analise.desfalquesJaDescontados
+        ) {
+            linhas += "Atenção: o desfalque acima ainda não foi " +
+                "descontado nas probabilidades deste palpite pronto."
+        }
+        return linhas
+    }
+
+    // Forma V/E/D a partir dos ultimos jogos do snapshot
+    // (cronologico: [golsFeitos, golsSofridos] por jogo). Exibe do
+    // mais recente ao mais antigo, como o motor.
+    fun formaDeUltimosJogos(
+        jogos: List<Pair<Int, Int>>
+    ): String {
+        if (jogos.isEmpty()) return "Sem histórico"
+        return jogos.takeLast(5).reversed().joinToString("") { (feitos, sofridos) ->
+            when {
+                feitos > sofridos -> "V"
+                feitos == sofridos -> "E"
+                else -> "D"
+            }
+        }
+    }
+}
 
 // Camada de desfalques confirmados (17/12/2026): desconto de forca em
 // pontos de Elo aplicado somente dentro da janela da ausencia.
@@ -476,7 +558,9 @@ object MotorPalpites {
         return Probabilidades1X2(
             casa = casa * 100.0,
             empate = taxaEmpate * 100.0,
-            fora = fora * 100.0
+            fora = fora * 100.0,
+            eloCasa = ratingCasa,
+            eloFora = ratingFora
         )
     }
 
@@ -749,7 +833,9 @@ object MotorPalpites {
             golsEsperadosCasa = esperadoCasa,
             golsEsperadosFora = esperadoFora,
             ajustesDesfalques = (Desfalques.ativos(nomeCasa, dataAlvo) +
-                Desfalques.ativos(nomeFora, dataAlvo)).map { it.descricao() }
+                Desfalques.ativos(nomeFora, dataAlvo)).map { it.descricao() },
+            eloCasa = probabilidadesElo.eloCasa,
+            eloFora = probabilidadesElo.eloFora
         )
     }
 }

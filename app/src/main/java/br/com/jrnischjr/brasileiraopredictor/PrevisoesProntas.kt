@@ -172,9 +172,12 @@ object PrevisoesProntas {
         // 2. Lê o ponteiro e a versão vigente de cada jogo resolvido.
         val editionId = EditionConfig.editionIdFor(season)
         val resultado = mutableMapOf<String, AnalisePalpite>()
+        // Snapshot (Elo + forma) por rodada de origem, lido uma vez.
+        val snapshots = mutableMapOf<Int, Map<*, *>?>()
         for (jogo in jogos) {
-            val analise = buscarPrevisaoDoJogo(db, season, editionId, jogo, indice, todosJogos)
-                ?: continue
+            val analise = buscarPrevisaoDoJogo(
+                db, season, editionId, jogo, indice, todosJogos, snapshots
+            ) ?: continue
             resultado[idDoJogo(jogo)] = analise
         }
         return resultado
@@ -186,7 +189,8 @@ object PrevisoesProntas {
         editionId: String,
         jogo: JSONObject,
         indice: Map<String, String>,
-        todosJogos: List<JSONObject>
+        todosJogos: List<JSONObject>,
+        snapshots: MutableMap<Int, Map<*, *>?>
     ): AnalisePalpite? {
         val casa = normalizarNomeClube(
             jogo.optJSONObject("mandante")?.optString("nome").orEmpty()
@@ -224,13 +228,72 @@ object PrevisoesProntas {
             return null
         }
         if (!versao.exists()) return null
-        return analiseAPartirDaVersao(jogo, versao, todosJogos)
+        // Estado que gerou a previsão (Elo + últimos 5 de cada time):
+        // round-stats da rodada de origem. Falha aqui não derruba o
+        // palpite: o resumo só mostra o que houver.
+        val fromRound = (versao.get("generatedFromRound") as? Number)
+            ?.toInt() ?: 0
+        val estado = if (snapshots.containsKey(fromRound)) {
+            snapshots[fromRound]
+        } else {
+            val lido = try {
+                val doc = db.collection("seasons").document(season.toString())
+                    .collection("round-stats")
+                    .document("${editionId}_$fromRound")
+                    .get().aguardar()
+                if (doc.exists()) doc.get("state") as? Map<*, *> else null
+            } catch (_: Exception) {
+                null
+            }
+            snapshots[fromRound] = lido
+            lido
+        }
+        return analiseAPartirDaVersao(jogo, versao, todosJogos, estado)
+    }
+
+    // Chave do time no estado do snapshot: nome em minúsculas; o
+    // casamento cai para o nome normalizado quando a grafia difere
+    // (ex.: "Athletico" da tela x "athletico paranaense" do estado).
+    private fun chaveNoEstado(
+        estado: Map<*, *>?,
+        campo: String,
+        nome: String
+    ): Any? {
+        val mapa = estado?.get(campo) as? Map<*, *> ?: return null
+        mapa[nome.lowercase()]?.let { return it }
+        val alvo = normalizarNomeClube(nome)
+        for ((chave, valor) in mapa) {
+            val chaveTexto = chave as? String ?: continue
+            if (normalizarNomeClube(chaveTexto) == alvo) return valor
+        }
+        return null
+    }
+
+    private fun eloDoEstado(estado: Map<*, *>?, nome: String): Double? =
+        (chaveNoEstado(estado, "ratings", nome) as? Number)?.toDouble()
+
+    // Últimos 5 do snapshot: lista cronológica de
+    // [data, adversário, golsFeitos, golsSofridos, emCasa].
+    private fun formaDoEstado(estado: Map<*, *>?, nome: String): String? {
+        val lista = chaveNoEstado(estado, "last5", nome) as? List<*>
+            ?: return null
+        val jogos = lista.mapNotNull { item ->
+            val campos = item as? List<*> ?: return@mapNotNull null
+            val feitos = (campos.getOrNull(2) as? Number)?.toInt()
+                ?: return@mapNotNull null
+            val sofridos = (campos.getOrNull(3) as? Number)?.toInt()
+                ?: return@mapNotNull null
+            feitos to sofridos
+        }
+        if (jogos.isEmpty()) return null
+        return ResumoPalpite.formaDeUltimosJogos(jogos)
     }
 
     private fun analiseAPartirDaVersao(
         jogo: JSONObject,
         versao: com.google.firebase.firestore.DocumentSnapshot,
-        todosJogos: List<JSONObject>
+        todosJogos: List<JSONObject>,
+        estado: Map<*, *>?
     ): AnalisePalpite? {
         val probs = versao.get("probs") as? Map<*, *> ?: return null
         val score = versao.get("score") as? Map<*, *> ?: return null
@@ -258,13 +321,25 @@ object PrevisoesProntas {
             probFora = probsConvertidas.foraInt,
             placarCasa = placarCasa,
             placarFora = placarFora,
-            formaCasa = formaRecenteLocal(nomeCasa, todosJogos, dataAlvo),
-            formaFora = formaRecenteLocal(nomeFora, todosJogos, dataAlvo),
+            // Forma real: primeiro o snapshot que gerou a previsão
+            // (últimos jogos do histórico, ex.: fim de 2026 na
+            // pré-temporada); a lista local só tem a temporada atual.
+            formaCasa = formaDoEstado(estado, nomeCasa)
+                ?: formaRecenteLocal(nomeCasa, todosJogos, dataAlvo),
+            formaFora = formaDoEstado(estado, nomeFora)
+                ?: formaRecenteLocal(nomeFora, todosJogos, dataAlvo),
             probCasaExata = probsConvertidas.exatas.casa,
             probEmpateExata = probsConvertidas.exatas.empate,
             probForaExata = probsConvertidas.exatas.fora,
             golsEsperadosCasa = xgCasa,
-            golsEsperadosFora = xgFora
+            golsEsperadosFora = xgFora,
+            ajustesDesfalques = (Desfalques.ativos(nomeCasa, dataAlvo) +
+                Desfalques.ativos(nomeFora, dataAlvo)).map { it.descricao() },
+            eloCasa = eloDoEstado(estado, nomeCasa),
+            eloFora = eloDoEstado(estado, nomeFora),
+            // O pipeline ainda não desconta desfalque nas probs
+            // gravadas; o resumo avisa isso em vez de fingir desconto.
+            desfalquesJaDescontados = false
         )
     }
 
