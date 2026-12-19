@@ -10,7 +10,6 @@ import org.json.JSONObject
 import java.text.Normalizer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.math.roundToInt
 
 /**
  * Caminho rápido: previsões prontas do Firestore (snapshots incrementais).
@@ -248,22 +247,22 @@ object PrevisoesProntas {
         val nomeCasa = jogo.optJSONObject("mandante")?.optString("nome").orEmpty()
         val nomeFora = jogo.optJSONObject("visitante")?.optString("nome").orEmpty()
 
-        // Mesmo arredondamento do motor: inteiros somam 100.
-        val pCasaInt = pCasa.roundToInt()
-        val pEmpateInt = pEmpate.roundToInt()
-        val pForaInt = 100 - pCasaInt - pEmpateInt
+        // O documento grava probs como fracao 0-1; o contrato interno
+        // e percentual 0-100 (ver PrevisaoPronta em MotorPalpites.kt).
+        val probsConvertidas = PrevisaoPronta.converterProbs(
+            pCasa, pEmpate, pFora)
 
         return AnalisePalpite(
-            probCasa = pCasaInt,
-            probEmpate = pEmpateInt,
-            probFora = pForaInt,
+            probCasa = probsConvertidas.casaInt,
+            probEmpate = probsConvertidas.empateInt,
+            probFora = probsConvertidas.foraInt,
             placarCasa = placarCasa,
             placarFora = placarFora,
             formaCasa = formaRecenteLocal(nomeCasa, todosJogos, dataAlvo),
             formaFora = formaRecenteLocal(nomeFora, todosJogos, dataAlvo),
-            probCasaExata = pCasa,
-            probEmpateExata = pEmpate,
-            probForaExata = pFora,
+            probCasaExata = probsConvertidas.exatas.casa,
+            probEmpateExata = probsConvertidas.exatas.empate,
+            probForaExata = probsConvertidas.exatas.fora,
             golsEsperadosCasa = xgCasa,
             golsEsperadosFora = xgFora
         )

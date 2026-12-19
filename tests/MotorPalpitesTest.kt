@@ -255,5 +255,30 @@ fun main() {
     ok(primeiro?.optInt("pontos") == 0 && primeiro.optInt("jogos") == 0,
         "classificacao da pre-temporada nasce zerada")
 
+    // Escala da previsao pronta: documento grava fracao 0-1, app usa
+    // percentual 0-100 (bug Build 35: 0/0/100 com placar 2x1).
+    val athleticoSantos = PrevisaoPronta.converterProbs(
+        0.4127, 0.2664, 0.3210)
+    ok(athleticoSantos.casaInt == 41 &&
+        athleticoSantos.empateInt == 27 &&
+        athleticoSantos.foraInt == 32,
+        "previsao pronta Athletico x Santos vira 41/27/32")
+    ok(athleticoSantos.casaInt + athleticoSantos.empateInt +
+        athleticoSantos.foraInt == 100,
+        "previsao pronta inteiros somam 100")
+    ok(kotlin.math.abs(athleticoSantos.exatas.casa - 41.27) < 0.001 &&
+        kotlin.math.abs(athleticoSantos.exatas.fora - 32.10) < 0.001,
+        "previsao pronta exatas em percentual")
+
+    val vilaFlamengo = PrevisaoPronta.converterProbs(
+        0.1656, 0.2664, 0.5681)
+    ok(vilaFlamengo.casaInt == 17 &&
+        vilaFlamengo.empateInt == 27 &&
+        vilaFlamengo.foraInt == 56,
+        "previsao pronta Vila Nova x Flamengo vira 17/27/56")
+    ok(vilaFlamengo.casaInt + vilaFlamengo.empateInt +
+        vilaFlamengo.foraInt == 100,
+        "previsao pronta Vila x Flamengo soma 100")
+
     println("MotorPalpitesTest: $verificacoes verificacoes OK")
 }

@@ -12,6 +12,39 @@ data class Probabilidades1X2(
     val fora: Double
 )
 
+// Conversao das probabilidades da previsao pronta (pipeline Python):
+// o documento grava probs como fracao 0-1, mas o contrato interno do
+// app (MotorPalpites/AnalisePalpite) e percentual 0-100. Sem o x100,
+// 0,4127 arredondava para 0 e o resto (100) caia no visitante
+// (bug visto na Build 35: Athletico x Santos 0/0/100 com placar 2x1).
+data class ProbabilidadesProntas(
+    val exatas: Probabilidades1X2,
+    val casaInt: Int,
+    val empateInt: Int,
+    val foraInt: Int
+)
+
+object PrevisaoPronta {
+
+    fun converterProbs(home: Double, draw: Double, away: Double):
+        ProbabilidadesProntas {
+        val exatas = Probabilidades1X2(
+            casa = home * 100.0,
+            empate = draw * 100.0,
+            fora = away * 100.0
+        )
+        // Mesmo arredondamento do motor: inteiros somam 100.
+        val casaInt = exatas.casa.roundToInt()
+        val empateInt = exatas.empate.roundToInt()
+        return ProbabilidadesProntas(
+            exatas = exatas,
+            casaInt = casaInt,
+            empateInt = empateInt,
+            foraInt = 100 - casaInt - empateInt
+        )
+    }
+}
+
 data class AnalisePalpite(
     val probCasa: Int,
     val probEmpate: Int,
