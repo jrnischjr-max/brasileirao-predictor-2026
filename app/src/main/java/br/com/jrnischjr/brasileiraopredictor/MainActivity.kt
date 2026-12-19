@@ -990,6 +990,23 @@ fun TelaPrincipal(
     }
 
     fun formatarDataBrasil(dataUtc: String): String {
+        // Tabela básica da CBF (fallback Firestore): só a data-base da
+        // rodada, sem horário — mostra a data e avisa, sem inventar hora.
+        if (dataUtc.length == 10) {
+            return try {
+                val entrada = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd", java.util.Locale.US
+                )
+                val convertida = entrada.parse(dataUtc)
+                    ?: return "Data a confirmar"
+                val saida = java.text.SimpleDateFormat(
+                    "dd/MM/yyyy", java.util.Locale("pt", "BR")
+                )
+                "${saida.format(convertida)} • horário a confirmar"
+            } catch (e: Exception) {
+                "Data a confirmar"
+            }
+        }
         return try {
             if (dataUtc.length < 19) {
                 return "Data a confirmar"

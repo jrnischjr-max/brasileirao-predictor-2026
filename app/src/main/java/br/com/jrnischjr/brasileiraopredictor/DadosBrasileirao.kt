@@ -3,10 +3,14 @@ package br.com.jrnischjr.brasileiraopredictor
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.firestore.FirebaseFirestore
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 
 object DadosBrasileirao {
 
@@ -100,11 +104,17 @@ object DadosBrasileirao {
 
                 val codigo = conexao.responseCode
 
-                // 404 = temporada sem jogos publicados (ex.: 2027 antes
-                // da CBF divulgar a tabela). Não grava cache e não
-                // substitui um cache já exibido por "sem jogos".
+                // 404 = a football-data ainda não publicou a temporada
+                // (ex.: 2027 com a tabela da CBF já divulgada). Antes de
+                // declarar "sem jogos", tenta a tabela importada no
+                // Firestore (seasons/{season}/matches). Não substitui um
+                // cache já exibido por "sem jogos".
                 if (codigo == 404) {
-                    if (cache == null) {
+                    if (cache == null &&
+                        !entregarFallbackFirestore(
+                            endpoint, season, appContext, callback
+                        )
+                    ) {
                         Handler(Looper.getMainLooper()).post {
                             callback(null, null, true)
                         }
@@ -121,6 +131,26 @@ object DadosBrasileirao {
                 }
 
                 val dados = JSONObject(resposta)
+
+                // 200 sem jogos/clubes também é temporada não publicada
+                // na football-data: mesmo fallback do 404, sem gravar
+                // cache vazio por cima de nada.
+                val chaveLista = when (endpoint) {
+                    "fd-matches" -> "jogos"
+                    "fd-standings" -> "classificacao"
+                    else -> null
+                }
+                if (chaveLista != null &&
+                    TabelaFirestore.deveUsarFallback(
+                        codigo, dados.optJSONArray(chaveLista)?.length()
+                    ) &&
+                    entregarFallbackFirestore(
+                        endpoint, season, appContext, callback
+                    )
+                ) {
+                    return@Thread
+                }
+
                 gravarCache(appContext, endpoint, season, dados)
 
                 Handler(Looper.getMainLooper()).post {
@@ -137,6 +167,79 @@ object DadosBrasileirao {
                 conexao?.disconnect()
             }
         }.start()
+    }
+
+    /**
+     * Fallback da pré-temporada: lê os jogos importados em
+     * seasons/{season}/matches (tabela oficial da CBF) e entrega o
+     * mesmo payload que o Worker entregaria — jogos para fd-matches,
+     * classificação zerada para fd-standings. Roda na thread de rede
+     * de [buscarDados] e posta o callback na thread principal.
+     * Devolve false (sem chamar o callback) quando não há tabela
+     * importada ou a leitura falha: aí o chamador mantém o estado
+     * legítimo "temporada sem jogos". Somente leitura.
+     */
+    private fun entregarFallbackFirestore(
+        endpoint: String,
+        season: Int,
+        context: Context?,
+        callback: (JSONObject?, String?, Boolean) -> Unit
+    ): Boolean {
+        if (endpoint != "fd-matches" && endpoint != "fd-standings") {
+            return false
+        }
+        val documentos = try {
+            val snapshot = Tasks.await(
+                FirebaseFirestore.getInstance()
+                    .collection("seasons").document(season.toString())
+                    .collection("matches")
+                    .get(),
+                20, TimeUnit.SECONDS
+            )
+            snapshot.documents.mapNotNull { doc ->
+                doc.data?.let { mapaParaJson(it) }
+            }
+        } catch (_: Exception) {
+            return false
+        }
+        if (documentos.isEmpty()) return false
+        val dados = if (endpoint == "fd-matches") {
+            TabelaFirestore.montarJogos(documentos, season)
+        } else {
+            TabelaFirestore.montarClassificacaoZerada(documentos, season)
+        }
+        val total = if (endpoint == "fd-matches") {
+            dados.optInt("totalJogos")
+        } else {
+            dados.optInt("totalClubes")
+        }
+        if (total == 0) return false
+        gravarCache(context, endpoint, season, dados)
+        Handler(Looper.getMainLooper()).post {
+            callback(dados, null, false)
+        }
+        return true
+    }
+
+    private fun mapaParaJson(mapa: Map<String, Any?>): JSONObject {
+        val json = JSONObject()
+        for ((chave, valor) in mapa) {
+            json.put(chave, valorParaJson(valor))
+        }
+        return json
+    }
+
+    private fun valorParaJson(valor: Any?): Any = when (valor) {
+        null -> JSONObject.NULL
+        is Map<*, *> -> JSONObject().apply {
+            for ((chave, item) in valor) {
+                put(chave.toString(), valorParaJson(item))
+            }
+        }
+        is List<*> -> JSONArray().apply {
+            valor.forEach { put(valorParaJson(it)) }
+        }
+        else -> valor
     }
 
     fun buscarJogos(

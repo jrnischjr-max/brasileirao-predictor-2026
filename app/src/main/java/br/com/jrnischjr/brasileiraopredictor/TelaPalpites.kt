@@ -190,6 +190,23 @@ fun TelaPalpites(
     }
 
     fun formatarData(data: String): String {
+        // Tabela básica da CBF (fallback Firestore): só a data-base da
+        // rodada, sem horário — mostra a data e avisa, sem inventar hora.
+        if (data.length == 10) {
+            return try {
+                val entrada = java.text.SimpleDateFormat(
+                    "yyyy-MM-dd", java.util.Locale.US
+                )
+                val convertida = entrada.parse(data)
+                    ?: return "Data a confirmar"
+                val saida = java.text.SimpleDateFormat(
+                    "dd/MM/yyyy", java.util.Locale("pt", "BR")
+                )
+                "${saida.format(convertida)} • horário a confirmar"
+            } catch (e: Exception) {
+                "Data a confirmar"
+            }
+        }
         return try {
             val entrada = java.text.SimpleDateFormat(
                 "yyyy-MM-dd'T'HH:mm:ss",
@@ -215,6 +232,21 @@ fun TelaPalpites(
     }
 
     fun partidaComecou(data: String): Boolean {
+        // Data-base sem horário (tabela básica): só conta como
+        // começada depois que o dia inteiro passou.
+        if (data.length == 10) {
+            val fimDoDia = try {
+                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    .apply {
+                        timeZone = java.util.TimeZone
+                            .getTimeZone("America/Sao_Paulo")
+                        isLenient = false
+                    }.parse(data)?.time?.plus(24L * 60 * 60 * 1000)
+            } catch (_: Exception) {
+                null
+            }
+            return fimDoDia == null || System.currentTimeMillis() >= fimDoDia
+        }
         val inicio = try {
             java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
                 timeZone = java.util.TimeZone.getTimeZone("UTC")

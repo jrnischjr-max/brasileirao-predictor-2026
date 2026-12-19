@@ -720,3 +720,139 @@ object MotorPalpites {
         )
     }
 }
+
+// ---------------------------------------------------------------------
+// Fallback da tabela pelo Firestore (19/12/2026)
+//
+// A lista de jogos das telas vem da football-data via Worker. Quando a
+// CBF já divulgou a tabela mas a football-data ainda não publicou a
+// temporada (404 no Worker), o app lê os jogos importados em
+// seasons/{season}/matches e monta a MESMA estrutura que as telas
+// consomem do Worker ({jogos: [...]} / {classificacao: [...]}), para
+// tabela, palpites e previsões prontas funcionarem na pré-temporada.
+// O mapeamento é puro (JSONObject -> JSONObject) e testado em
+// tests/MotorPalpitesTest.kt; a leitura do Firestore fica em
+// DadosBrasileirao. Nada aqui inventa horário, estádio ou placar:
+// data provisória continua só a data-base da rodada (yyyy-MM-dd).
+// ---------------------------------------------------------------------
+object TabelaFirestore {
+
+    /** Fallback só no 404 legítimo ou em resposta 200 sem jogos/clubes. */
+    fun deveUsarFallback(codigoHttp: Int, totalItens: Int?): Boolean =
+        codigoHttp == 404 || (codigoHttp in 200..299 && (totalItens ?: 0) == 0)
+
+    private fun textoOuNulo(valor: Any?): String? =
+        (valor as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun numeroOuNulo(valor: Any?): Int? = (valor as? Number)?.toInt()
+
+    /**
+     * Converte um documento de seasons/{season}/matches no formato de
+     * jogo que as telas consomem. Documento inválido (sem rodada
+     * 1..38, sem mandante/visitante ou sem data) devolve null e fica
+     * fora da lista — nunca vira jogo inventado.
+     */
+    fun jogoParaTela(documento: JSONObject, season: Int): JSONObject? {
+        val rodada = documento.optInt("round", 0)
+        if (rodada !in 1..38) return null
+        val mandante = documento.optJSONObject("mandante")
+            ?.optString("nome")?.trim().orEmpty()
+        val visitante = documento.optJSONObject("visitante")
+            ?.optString("nome")?.trim().orEmpty()
+        if (mandante.isEmpty() || visitante.isEmpty()) return null
+        val data = documento.optString("data").trim()
+        if (data.length < 10) return null
+        val placar = documento.optJSONObject("placar")
+        val id = textoOuNulo(documento.opt("matchId"))
+            ?: textoOuNulo(documento.opt("documentId"))
+            ?: "firestore_${rodada}_${data}_${mandante}_$visitante"
+        return JSONObject().apply {
+            put("id", id)
+            put("temporada", season)
+            put("rodada", rodada)
+            put("data", data)
+            put("dataProvisoria", documento.optBoolean("dataProvisoria", false))
+            put("situacao", documento.optString("situacao", "SCHEDULED")
+                .ifBlank { "SCHEDULED" })
+            put("mandante", JSONObject().apply {
+                put("nome", mandante)
+                put("escudo", JSONObject.NULL)
+            })
+            put("visitante", JSONObject().apply {
+                put("nome", visitante)
+                put("escudo", JSONObject.NULL)
+            })
+            put("placar", JSONObject().apply {
+                put("mandante", numeroOuNulo(placar?.opt("mandante"))
+                    ?: JSONObject.NULL)
+                put("visitante", numeroOuNulo(placar?.opt("visitante"))
+                    ?: JSONObject.NULL)
+            })
+            put("vencedor", textoOuNulo(documento.opt("vencedor"))
+                ?: JSONObject.NULL)
+            put("fonte", "firestore-cbf")
+        }
+    }
+
+    /** Payload {jogos: [...]} ordenado por rodada/data, sem duplicados. */
+    fun montarJogos(documentos: List<JSONObject>, season: Int): JSONObject {
+        val vistos = mutableSetOf<String>()
+        val jogos = documentos
+            .mapNotNull { jogoParaTela(it, season) }
+            .filter { vistos.add(it.optString("id")) }
+            .sortedWith(compareBy(
+                { it.optInt("rodada") },
+                { it.optString("data") },
+                { it.optString("id") }
+            ))
+        return JSONObject().apply {
+            put("temporada", season)
+            put("totalJogos", jogos.size)
+            put("fonte", "firestore-cbf")
+            put("jogos", org.json.JSONArray().apply {
+                jogos.forEach { put(it) }
+            })
+        }
+    }
+
+    /**
+     * Classificação zerada da pré-temporada a partir dos clubes da
+     * tabela importada: antes da bola rolar, tudo zero é a verdade.
+     * Ordem alfabética só para exibição estável.
+     */
+    fun montarClassificacaoZerada(
+        documentos: List<JSONObject>,
+        season: Int
+    ): JSONObject {
+        val clubes = sortedSetOf<String>()
+        documentos.forEach { documento ->
+            documento.optJSONObject("mandante")?.optString("nome")
+                ?.trim()?.takeIf { it.isNotEmpty() }?.let { clubes.add(it) }
+            documento.optJSONObject("visitante")?.optString("nome")
+                ?.trim()?.takeIf { it.isNotEmpty() }?.let { clubes.add(it) }
+        }
+        return JSONObject().apply {
+            put("temporada", season)
+            put("totalClubes", clubes.size)
+            put("fonte", "firestore-cbf")
+            put("classificacao", org.json.JSONArray().apply {
+                clubes.forEachIndexed { indice, nome ->
+                    put(JSONObject().apply {
+                        put("posicao", indice + 1)
+                        put("nome", nome)
+                        put("escudo", JSONObject.NULL)
+                        put("jogos", 0)
+                        put("vitorias", 0)
+                        put("empates", 0)
+                        put("derrotas", 0)
+                        put("golsPro", 0)
+                        put("golsContra", 0)
+                        put("saldo", 0)
+                        put("pontos", 0)
+                        put("forma", JSONObject.NULL)
+                    })
+                }
+            })
+        }
+    }
+}

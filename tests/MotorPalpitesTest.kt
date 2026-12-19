@@ -188,5 +188,72 @@ fun main() {
     ok(analiseDepois.probCasaExata > analiseFla.probCasaExata,
         "probabilidade volta a subir apos o retorno")
 
+    // ---------------------------------------------------------------
+    // Fallback da tabela pelo Firestore (19/12/2026): mapeamento dos
+    // documentos seasons/2027/matches para o formato das telas.
+    // ---------------------------------------------------------------
+    ok(TabelaFirestore.deveUsarFallback(404, null),
+        "404 da football-data usa fallback")
+    ok(TabelaFirestore.deveUsarFallback(200, 0),
+        "200 sem jogos usa fallback")
+    ok(!TabelaFirestore.deveUsarFallback(200, 380),
+        "200 com jogos nao usa fallback")
+    ok(!TabelaFirestore.deveUsarFallback(500, null),
+        "erro 500 nao usa fallback (erro continua erro)")
+
+    fun docFirestore(
+        matchId: String, rodada: Int, casa: String, fora: String,
+        data: String
+    ): JSONObject = JSONObject()
+        .put("matchId", matchId)
+        .put("round", rodada)
+        .put("data", data)
+        .put("dataProvisoria", true)
+        .put("situacao", "SCHEDULED")
+        .put("mandante", JSONObject().put("nome", casa))
+        .put("visitante", JSONObject().put("nome", fora))
+        .put("placar", JSONObject()
+            .put("mandante", JSONObject.NULL)
+            .put("visitante", JSONObject.NULL))
+
+    val estreia = TabelaFirestore.jogoParaTela(
+        docFirestore("cbf-2027-r01-vila-nova-vs-flamengo", 1,
+            "Vila Nova", "Flamengo", "2027-01-27"), 2027)!!
+    ok(estreia.optInt("temporada") == 2027, "fallback marca temporada")
+    ok(estreia.optInt("rodada") == 1, "fallback marca rodada")
+    ok(estreia.optString("data") == "2027-01-27",
+        "fallback mantem data-base sem inventar horario")
+    ok(estreia.optJSONObject("mandante")?.optString("nome") == "Vila Nova",
+        "fallback mantem mandante")
+    ok(estreia.optJSONObject("placar")?.isNull("mandante") == true,
+        "fallback mantem placar nulo")
+
+    ok(TabelaFirestore.jogoParaTela(
+        docFirestore("x", 39, "A", "B", "2027-01-27"), 2027) == null,
+        "rodada fora de 1..38 fica fora")
+    ok(TabelaFirestore.jogoParaTela(
+        docFirestore("x", 1, "", "B", "2027-01-27"), 2027) == null,
+        "sem mandante fica fora")
+    ok(TabelaFirestore.jogoParaTela(
+        docFirestore("x", 1, "A", "B", ""), 2027) == null,
+        "sem data fica fora")
+
+    val docs = listOf(
+        docFirestore("r2", 2, "Flamengo", "Athletico", "2027-02-03"),
+        docFirestore("r1", 1, "Vila Nova", "Flamengo", "2027-01-27"),
+        docFirestore("r1", 1, "Vila Nova", "Flamengo", "2027-01-27")
+    )
+    val payload = TabelaFirestore.montarJogos(docs, 2027)
+    ok(payload.optInt("totalJogos") == 2, "montarJogos deduplica")
+    ok(payload.optJSONArray("jogos")?.optJSONObject(0)
+        ?.optInt("rodada") == 1, "montarJogos ordena por rodada")
+
+    val tabela = TabelaFirestore.montarClassificacaoZerada(docs, 2027)
+    ok(tabela.optInt("totalClubes") == 3,
+        "classificacao zerada junta os clubes da tabela")
+    val primeiro = tabela.optJSONArray("classificacao")?.optJSONObject(0)
+    ok(primeiro?.optInt("pontos") == 0 && primeiro.optInt("jogos") == 0,
+        "classificacao da pre-temporada nasce zerada")
+
     println("MotorPalpitesTest: $verificacoes verificacoes OK")
 }
