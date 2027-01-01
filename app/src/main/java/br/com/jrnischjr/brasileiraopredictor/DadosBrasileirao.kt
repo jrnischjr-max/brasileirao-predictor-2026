@@ -10,6 +10,9 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 object DadosBrasileirao {
@@ -84,7 +87,14 @@ object DadosBrasileirao {
         timeoutMs: Int = 15000
     ) {
         val appContext = context?.applicationContext
+        // Classificação zerada de pré-temporada nunca é servida do
+        // cache: ela não pode mascarar a tabela real quando a bola
+        // rolar. Cache antigo desse tipo é ignorado (não apagado).
         val cache = appContext?.let { lerCache(it, endpoint, season) }
+            ?.takeUnless {
+                endpoint == "fd-standings" &&
+                    it.optString("fonte") == "firestore-cbf"
+            }
 
         // Mostra o conteúdo salvo antes de iniciar a atualização remota.
         if (cache != null) {
@@ -127,6 +137,20 @@ object DadosBrasileirao {
                     ?: throw Exception("Resposta vazia do servidor.")
 
                 if (codigo !in 200..299) {
+                    // 5xx do fornecedor (ex.: HTTP 500 da football-data
+                    // para a classificação 2027 em 01/01/2027): sem
+                    // cache, tenta o fallback da tabela importada —
+                    // mas só entrega se a pré-temporada estiver
+                    // comprovada. Sem prova, o erro continua erro.
+                    if (cache == null &&
+                        TabelaFirestore.deveUsarFallback(codigo, null) &&
+                        entregarFallbackFirestore(
+                            endpoint, season, appContext, callback,
+                            exigirPreTemporada = true
+                        )
+                    ) {
+                        return@Thread
+                    }
                     throw Exception("Erro do servidor: HTTP $codigo")
                 }
 
@@ -183,7 +207,8 @@ object DadosBrasileirao {
         endpoint: String,
         season: Int,
         context: Context?,
-        callback: (JSONObject?, String?, Boolean) -> Unit
+        callback: (JSONObject?, String?, Boolean) -> Unit,
+        exigirPreTemporada: Boolean = false
     ): Boolean {
         if (endpoint != "fd-matches" && endpoint != "fd-standings") {
             return false
@@ -203,6 +228,13 @@ object DadosBrasileirao {
             return false
         }
         if (documentos.isEmpty()) return false
+        if (exigirPreTemporada) {
+            val hoje = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                .format(Date())
+            if (!TabelaFirestore.emPreTemporada(documentos, hoje)) {
+                return false
+            }
+        }
         val dados = if (endpoint == "fd-matches") {
             TabelaFirestore.montarJogos(documentos, season)
         } else {
@@ -214,7 +246,11 @@ object DadosBrasileirao {
             dados.optInt("totalClubes")
         }
         if (total == 0) return false
-        gravarCache(context, endpoint, season, dados)
+        // A classificação zerada não vai para o cache: quando a
+        // tabela real existir, ela entra direto da rede.
+        if (endpoint != "fd-standings") {
+            gravarCache(context, endpoint, season, dados)
+        }
         Handler(Looper.getMainLooper()).post {
             callback(dados, null, false)
         }

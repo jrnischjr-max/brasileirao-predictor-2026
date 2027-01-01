@@ -856,9 +856,39 @@ object MotorPalpites {
 // ---------------------------------------------------------------------
 object TabelaFirestore {
 
-    /** Fallback só no 404 legítimo ou em resposta 200 sem jogos/clubes. */
+    /**
+     * Candidatos ao fallback: 404 legítimo, resposta 200 sem
+     * jogos/clubes ou erro 5xx do fornecedor (em 01/01/2027 a
+     * football-data respondeu HTTP 500 para a classificação 2027 em
+     * vez de 404/vazio). O 5xx só vira tabela zerada se
+     * [emPreTemporada] provar que nenhum jogo foi disputado; fora da
+     * pré-temporada o erro continua erro, sem mascarar falha real.
+     */
     fun deveUsarFallback(codigoHttp: Int, totalItens: Int?): Boolean =
-        codigoHttp == 404 || (codigoHttp in 200..299 && (totalItens ?: 0) == 0)
+        codigoHttp == 404 ||
+            (codigoHttp in 200..299 && (totalItens ?: 0) == 0) ||
+            codigoHttp in 500..599
+
+    /**
+     * Pré-temporada comprovada pelos documentos importados: existe
+     * tabela, nenhum jogo tem placar/situação de disputado e a
+     * primeira data-base ainda está no futuro. Sem essa prova, um
+     * erro do fornecedor nunca vira classificação zerada.
+     */
+    fun emPreTemporada(documentos: List<JSONObject>, hoje: String): Boolean {
+        val jogos = documentos.mapNotNull { jogoParaTela(it, 0) }
+        if (jogos.isEmpty()) return false
+        val nenhumDisputado = jogos.all { jogo ->
+            val situacao = jogo.optString("situacao", "SCHEDULED")
+            val placar = jogo.optJSONObject("placar")
+            situacao in setOf("SCHEDULED", "TIMED", "POSTPONED") &&
+                (placar == null ||
+                    (placar.isNull("mandante") && placar.isNull("visitante")))
+        }
+        if (!nenhumDisputado) return false
+        val primeiraData = jogos.minOf { it.optString("data").take(10) }
+        return primeiraData > hoje
+    }
 
     private fun textoOuNulo(valor: Any?): String? =
         (valor as? String)?.trim()?.takeIf { it.isNotEmpty() }
@@ -950,10 +980,15 @@ object TabelaFirestore {
             documento.optJSONObject("visitante")?.optString("nome")
                 ?.trim()?.takeIf { it.isNotEmpty() }?.let { clubes.add(it) }
         }
+        val primeiraData = documentos
+            .mapNotNull { jogoParaTela(it, season) }
+            .minOfOrNull { it.optString("data").take(10) }
         return JSONObject().apply {
             put("temporada", season)
             put("totalClubes", clubes.size)
             put("fonte", "firestore-cbf")
+            put("preTemporada", true)
+            put("inicioTemporada", primeiraData ?: JSONObject.NULL)
             put("classificacao", org.json.JSONArray().apply {
                 clubes.forEachIndexed { indice, nome ->
                     put(JSONObject().apply {

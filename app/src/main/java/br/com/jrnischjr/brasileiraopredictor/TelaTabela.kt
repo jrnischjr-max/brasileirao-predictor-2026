@@ -27,12 +27,16 @@ fun TelaTabela(
 
     var carregando by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf("") }
+    var preTemporada by remember { mutableStateOf(false) }
+    var inicioTemporada by remember { mutableStateOf("") }
     // true quando o Worker responde 404 para a temporada ativa.
     var temporadaSemJogos by remember { mutableStateOf(false) }
 
     fun carregarTabela() {
         carregando = true
         erro = ""
+        preTemporada = false
+        inicioTemporada = ""
         temporadaSemJogos = false
 
         DadosBrasileirao.buscarClassificacao(context, EditionConfig.SEASON) { dados, mensagem, semJogos ->
@@ -40,6 +44,8 @@ fun TelaTabela(
             temporadaSemJogos = semJogos
 
             if (dados != null) {
+                preTemporada = dados.optBoolean("preTemporada", false)
+                inicioTemporada = dados.optString("inicioTemporada", "")
                 val lista = dados.optJSONArray("classificacao")
                 clubes.clear()
 
@@ -84,7 +90,18 @@ fun TelaTabela(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            "Tabela oficial • 20 clubes",
+            if (preTemporada) {
+                val estreia = inicioTemporada.takeIf { it.length >= 10 }
+                    ?.let { "${it.substring(8, 10)}/${it.substring(5, 7)}" }
+                if (estreia != null) {
+                    "Pré-temporada — campeonato começa em $estreia. " +
+                        "Tabela zerada até a bola rolar."
+                } else {
+                    "Pré-temporada — tabela zerada até a bola rolar."
+                }
+            } else {
+                "Tabela oficial • 20 clubes"
+            },
             color = Color.LightGray,
             fontSize = 12.sp
         )

@@ -198,8 +198,10 @@ fun main() {
         "200 sem jogos usa fallback")
     ok(!TabelaFirestore.deveUsarFallback(200, 380),
         "200 com jogos nao usa fallback")
-    ok(!TabelaFirestore.deveUsarFallback(500, null),
-        "erro 500 nao usa fallback (erro continua erro)")
+    ok(TabelaFirestore.deveUsarFallback(500, null),
+        "erro 500 do fornecedor e candidato ao fallback")
+    ok(!TabelaFirestore.deveUsarFallback(403, null),
+        "erro 403 nao usa fallback")
 
     fun docFirestore(
         matchId: String, rodada: Int, casa: String, fora: String,
@@ -254,6 +256,25 @@ fun main() {
     val primeiro = tabela.optJSONArray("classificacao")?.optJSONObject(0)
     ok(primeiro?.optInt("pontos") == 0 && primeiro.optInt("jogos") == 0,
         "classificacao da pre-temporada nasce zerada")
+    ok(tabela.optBoolean("preTemporada"),
+        "classificacao zerada se declara pre-temporada")
+    ok(tabela.optString("inicioTemporada") == "2027-01-27",
+        "classificacao zerada traz a data de estreia")
+
+    // O 5xx so vira tabela zerada com pre-temporada comprovada:
+    // tabela importada, nenhum jogo disputado e estreia no futuro.
+    ok(TabelaFirestore.emPreTemporada(docs, "2027-01-01"),
+        "pre-temporada comprovada antes da estreia")
+    ok(!TabelaFirestore.emPreTemporada(docs, "2027-01-27"),
+        "no dia da estreia nao e mais pre-temporada")
+    ok(!TabelaFirestore.emPreTemporada(emptyList(), "2027-01-01"),
+        "sem tabela importada nao ha prova de pre-temporada")
+    val docDisputado = docFirestore("r1", 1, "Vila Nova", "Flamengo",
+        "2027-01-27")
+        .put("situacao", "FINISHED")
+        .put("placar", JSONObject().put("mandante", 0).put("visitante", 2))
+    ok(!TabelaFirestore.emPreTemporada(listOf(docDisputado), "2027-01-01"),
+        "jogo disputado derruba a prova de pre-temporada")
 
     // Escala da previsao pronta: documento grava fracao 0-1, app usa
     // percentual 0-100 (bug Build 35: 0/0/100 com placar 2x1).
